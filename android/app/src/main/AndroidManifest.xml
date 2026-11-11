@@ -49,4 +49,9 @@
     <uses-permission
         android:name="${applicationId}.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION"
         tools:node="remove" />
+
+    <!-- The Credential Manager library asks for these for passkeys/biometric prompts. Google sign-in
+         (the only thing this app uses it for) doesn't need them, so the app keeps INTERNET only. -->
+    <uses-permission android:name="android.permission.USE_BIOMETRIC" tools:node="remove" />
+    <uses-permission android:name="android.permission.USE_FINGERPRINT" tools:node="remove" />
 </manifest>
