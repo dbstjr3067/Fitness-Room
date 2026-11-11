@@ -72,9 +72,9 @@ describe('app shell', () => {
     render(<App />);
     await user.click(await inScreen().findByText('로그인하러 가기'));
     expect(tab('내 계정')).toHaveAttribute('aria-current', 'page');
-    // only Google and GitHub are offered
-    expect(await screen.findByText('GitHub로 계속하기')).toBeInTheDocument();
-    expect(screen.queryByText(/카카오|네이버/)).toBeNull();
+    // only Google is offered
+    expect(await screen.findByText('Google로 계속하기')).toBeInTheDocument();
+    expect(screen.queryByText(/카카오|네이버|GitHub/)).toBeNull();
     await user.click(screen.getByText('Google로 계속하기'));
     expect(screen.getByRole('alert')).toHaveTextContent('Google 로그인이 아직 설정되지 않았습니다');
   });

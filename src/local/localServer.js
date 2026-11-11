@@ -103,18 +103,11 @@ function listenAppState(saver) {
     .catch(() => {});
 }
 
-// Client ids for Google/GitHub login, baked in at build time from .env.mobile.local (see docs/SOCIAL_LOGIN.md).
-// They are not secrets: the Google client is a "TVs and Limited Input devices" client, whose secret Google
-// treats as public, and GitHub's device login needs no secret at all.
+// Google login: the web client id the phone's Google sign-in issues ID tokens for, baked in at build time
+// from .env.mobile.local (see docs/SOCIAL_LOGIN.md). A client id is public; no secret is in the app.
 function socialLoginEnv() {
-  const e = import.meta.env || {};
-  const out = {};
-  if (e.VITE_GOOGLE_DEVICE_CLIENT_ID && e.VITE_GOOGLE_DEVICE_CLIENT_SECRET) {
-    out.GOOGLE_DEVICE_CLIENT_ID = e.VITE_GOOGLE_DEVICE_CLIENT_ID;
-    out.GOOGLE_DEVICE_CLIENT_SECRET = e.VITE_GOOGLE_DEVICE_CLIENT_SECRET;
-  }
-  if (e.VITE_GITHUB_CLIENT_ID) out.GITHUB_CLIENT_ID = e.VITE_GITHUB_CLIENT_ID;
-  return out;
+  const id = (import.meta.env || {}).VITE_GOOGLE_CLIENT_ID;
+  return id ? { GOOGLE_CLIENT_ID: id } : {};
 }
 
 export async function startLocalServer() {
@@ -146,8 +139,8 @@ export async function startLocalServer() {
       ai: null,
       inlineAvatars: true,
       sessionDays: SESSION_DAYS,
-      // Google/GitHub login by entering a code on the provider's site (no redirect address in the app).
-      socialMode: 'device',
+      // Google login with the phone's own account picker (no redirect address in the app).
+      socialMode: 'native',
       fetchImpl: await appFetch(),
     });
   } catch (e) {

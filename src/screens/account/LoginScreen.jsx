@@ -4,22 +4,20 @@ import { api } from '../../api.js';
 import { Card, Pill, PillGroup } from '../../components/ui.jsx';
 import { useApp } from '../../state/AppContext.jsx';
 import { BRAND_ICONS } from '../../components/BrandIcons.jsx';
-import DeviceLoginSheet from './DeviceLoginSheet.jsx';
 
-// Brand guidelines: Google/GitHub buttons keep their own colors and logos.
+// Brand guidelines: the Google button keeps Google's own colors and logo.
 
-// Android app: records are stored on the phone. Google/GitHub login works by entering a code
-// (device login) and is shown only when the app was built with those client ids.
+// Android app: records are stored on the phone. Google login uses the phone's own account picker
+// and is shown only when the app was built with a Google client id.
 const MOBILE = import.meta.env.VITE_LOCAL_BACKEND === 'true';
 
 export default function LoginScreen() {
-  const { login, register, demoLogin, loginError, setLoginError } = useApp();
+  const { login, register, demoLogin, signedIn, loginError, setLoginError } = useApp();
   const [mode, setMode] = useState('login');
   const [form, setForm] = useState({ username: '', password: '', displayName: '', promoOptIn: false });
   const [providers, setProviders] = useState([]);
   const [demo, setDemo] = useState(false);
   const [busy, setBusy] = useState(false);
-  const [deviceLogin, setDeviceLogin] = useState(null); // provider being signed in with a code
 
   useEffect(() => {
     api('/auth/providers')
@@ -57,8 +55,18 @@ export default function LoginScreen() {
       return;
     }
     setLoginError(null);
-    if (p.mode === 'device') setDeviceLogin(p);
-    else window.location.href = `/api/auth/oauth/${p.id}`;
+    if (p.mode !== 'native') {
+      window.location.href = `/api/auth/oauth/${p.id}`;
+      return;
+    }
+    run(async () => {
+      const { signInWithGoogle, GoogleSignInCanceled } = await import('../../local/googleSignIn.js');
+      try {
+        signedIn(await signInWithGoogle());
+      } catch (e) {
+        if (!(e instanceof GoogleSignInCanceled)) throw e;
+      }
+    });
   };
   // The app shows only the logins it was built with; the web lists all (an unset one explains itself).
   const shown = MOBILE ? providers.filter((p) => p.enabled) : providers;
@@ -95,7 +103,6 @@ export default function LoginScreen() {
       )}
 
       {shown.length > 0 && <div className="divider"><span>또는</span></div>}
-      {deviceLogin && <DeviceLoginSheet provider={deviceLogin} onClose={() => setDeviceLogin(null)} />}
 
       <Card>
         <PillGroup

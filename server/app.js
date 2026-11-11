@@ -39,7 +39,7 @@ export function createApp({
   staticDir,
   inlineAvatars = false,
   sessionDays = 30,
-  socialMode = 'redirect', // 'device' in the Android app: social login by entering a code (see server/oauth.js)
+  socialMode = 'redirect', // 'native' in the Android app: the phone's own Google sign-in (see server/oauth.js)
 } = {}) {
   const app = express();
   const production = env.NODE_ENV === 'production';

@@ -1,6 +1,6 @@
-// fetch() for the in-app server's requests to Google / GitHub during social login.
-// Those sign-in endpoints don't allow requests from a web page (no CORS), so on the phone they go through
-// Capacitor's native HTTP instead of the WebView. Elsewhere (tests, browser preview) the normal fetch is used.
+// fetch() for the in-app server's requests to Google during login (its public signing keys).
+// Requests to other sites from the WebView can be blocked by CORS, so on the phone they go through
+// Capacitor's native HTTP instead. Elsewhere (tests, browser preview) the normal fetch is used.
 
 /** Form bodies are sent as text; native HTTP returns parsed JSON or text, rebuilt here into a Response. */
 export function makeNativeFetch(http, fallback = globalThis.fetch) {
@@ -19,7 +19,11 @@ export function makeNativeFetch(http, fallback = globalThis.fetch) {
       readTimeout: 10000,
     });
     const text = typeof r.data === 'string' ? r.data : JSON.stringify(r.data ?? null);
-    return new Response(text, { status: r.status, headers: { 'Content-Type': 'application/json' } });
+    const outHeaders = { 'Content-Type': 'application/json' };
+    for (const [k, v] of Object.entries(r.headers || {})) {
+      if (/^cache-control$/i.test(k) && typeof v === 'string') outHeaders['Cache-Control'] = v;
+    }
+    return new Response(text, { status: r.status, headers: outHeaders });
   };
 }
 

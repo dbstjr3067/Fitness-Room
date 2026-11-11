@@ -248,37 +248,37 @@ describe('password limits', () => {
 });
 
 describe('oauth', () => {
-  const env = { GITHUB_CLIENT_ID: 'id', GITHUB_CLIENT_SECRET: 'secret' };
+  const env = { GOOGLE_CLIENT_ID: 'id', GOOGLE_CLIENT_SECRET: 'secret' };
   function oauthApp(profile, calls = []) {
     const fetchImpl = async (url, opts) => {
       calls.push(opts);
-      if (url.includes('access_token')) return new Response(JSON.stringify({ access_token: 't' }), { status: 200 });
+      if (url === 'https://oauth2.googleapis.com/token') return new Response(JSON.stringify({ access_token: 't' }), { status: 200 });
       return new Response(JSON.stringify(profile), { status: 200 });
     };
     return makeApp(env, { fetchImpl });
   }
   async function login(agent) {
-    const start = await agent.get('/api/auth/oauth/github');
+    const start = await agent.get('/api/auth/oauth/google');
     const state = new URL(start.headers.location).searchParams.get('state');
-    return agent.get(`/api/auth/oauth/github/callback?code=abc&state=${state}`);
+    return agent.get(`/api/auth/oauth/google/callback?code=abc&state=${state}`);
   }
 
   test('odd profile fields are cleaned instead of crashing', async () => {
     const calls = [];
-    oauthApp({ id: 7, name: 12345, login: ['x'], email: { a: 1 }, avatar_url: { u: 1 } }, calls);
+    oauthApp({ sub: 7, name: 12345, email: { a: 1 }, picture: { u: 1 } }, calls);
     const r = await login(request.agent(app));
     expect(r.headers.location).toBe('/');
     const u = db.prepare('SELECT * FROM users').get();
-    expect(u).toMatchObject({ display_name: 'GitHub 사용자', email: null, avatar_url: null });
+    expect(u).toMatchObject({ display_name: 'Google 사용자', email: null, avatar_url: null });
     expect(calls.every((c) => c.signal instanceof AbortSignal)).toBe(true);
 
-    oauthApp({ id: { nested: true } });
+    oauthApp({ sub: { nested: true } });
     const bad = await login(request.agent(app));
-    expect(decodeURIComponent(bad.headers.location)).toMatch(/login_error=GitHub 로그인에 실패/);
+    expect(decodeURIComponent(bad.headers.location)).toMatch(/login_error=Google 로그인에 실패/);
   });
 
   test('a database error ends in a failed login, not a crash', async () => {
-    oauthApp({ id: 9, login: 'x' });
+    oauthApp({ sub: '9', name: 'x' });
     db.exec("CREATE TRIGGER boom BEFORE INSERT ON oauth_accounts BEGIN SELECT RAISE(ABORT, 'locked'); END");
     const r = await login(request.agent(app));
     expect(r.status).toBe(302);
@@ -286,17 +286,17 @@ describe('oauth', () => {
   });
 
   test('cancel at the provider says so', async () => {
-    oauthApp({ id: 9 });
+    oauthApp({ sub: '9' });
     const agent = request.agent(app);
-    const start = await agent.get('/api/auth/oauth/github');
+    const start = await agent.get('/api/auth/oauth/google');
     const state = new URL(start.headers.location).searchParams.get('state');
-    const r = await agent.get(`/api/auth/oauth/github/callback?error=access_denied&state=${state}`);
+    const r = await agent.get(`/api/auth/oauth/google/callback?error=access_denied&state=${state}`);
     expect(decodeURIComponent(r.headers.location)).toContain('로그인을 취소했습니다');
     expect((await request(app).get('/api/auth/oauth/constructor')).status).toBe(404);
   });
 
   test('switching accounts through oauth drops the old session', async () => {
-    oauthApp({ id: 9, login: 'gh' });
+    oauthApp({ sub: '9', name: 'g' });
     const agent = request.agent(app);
     await agent.post('/api/auth/register').send({ username: 'lifter_1', password: 'password123' });
     await login(agent);

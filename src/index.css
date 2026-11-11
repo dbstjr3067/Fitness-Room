@@ -811,18 +811,6 @@ h1, h2, h3, h4, p {
   color: #1f1f1f;
 }
 
-.pill.social-github,
-.pill.social-github:active:not(:disabled) {
-  background: #24292f;
-  border-color: #24292f;
-  color: #fff;
-}
-
-:root[data-theme='dark'] .pill.social-github,
-:root:not([data-theme]) .pill.social-github {
-  border-color: #3d444d;
-}
-
 .divider {
   display: flex;
   align-items: center;
@@ -2868,45 +2856,4 @@ ul.usage-list > li::before {
 .cardio-kept {
   margin: 0;
   padding-left: 34px;
-}
-
-/* ---- Google/GitHub login with a code (Android app) ---- */
-.device-login {
-  display: flex;
-  flex-direction: column;
-  gap: 14px;
-}
-
-.device-steps {
-  margin: 0;
-  padding-left: 20px;
-  color: var(--text-2);
-  font-size: 14px;
-  line-height: 1.7;
-}
-
-.device-code {
-  display: block;
-  padding: 16px 8px;
-  border-radius: var(--radius-sm);
-  background: var(--surface-2);
-  text-align: center;
-  font-size: 30px;
-  font-weight: 800;
-  letter-spacing: 0.12em;
-  font-variant-numeric: tabular-nums;
-  user-select: all;
-  -webkit-user-select: all;
-}
-
-.device-login a.pill {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: 6px;
-  text-decoration: none;
-}
-
-.device-wait {
-  text-align: center;
 }

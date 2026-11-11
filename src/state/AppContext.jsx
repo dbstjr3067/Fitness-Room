@@ -289,6 +289,8 @@ export function AppProvider({ children }) {
 
   const logout = useCallback(async () => {
     await api('/auth/logout', { method: 'POST' });
+    // Android app: forget the chosen Google account so the picker asks again next time
+    if (import.meta.env.VITE_LOCAL_BACKEND === 'true') import('../local/googleSignIn.js').then((m) => m.googleSignOut()).catch(() => {});
     // a demo account is deleted on logout, so its unsaved drafts can never be saved
     if (userRef.current?.isDemo) clearAllPending(userRef.current.id);
     clearSession();

@@ -12,17 +12,8 @@ import {
   verifyDummy,
   verifyPassword,
 } from '../auth.js';
-import {
-  PROVIDERS,
-  authorizeUrl,
-  callbackUrl,
-  deviceConfig,
-  fetchProfile,
-  fetchUserProfile,
-  pollDeviceLogin,
-  providerConfig,
-  startDeviceLogin,
-} from '../oauth.js';
+import { PROVIDERS, authorizeUrl, callbackUrl, cleanProfile, fetchProfile, providerConfig } from '../oauth.js';
+import { IdTokenError, createKeyStore, verifyGoogleIdToken } from '../googleIdToken.js';
 import { transaction } from '../db.js';
 import { ensureSettings, getUser, isDate, selfUser } from '../data.js';
 import { loginLimiter, rateLimiter } from '../limits.js';
@@ -97,13 +88,17 @@ export function authRoutes(ctx) {
     res.json({ user: req.user ? selfUser(db, req.user) : null });
   });
 
-  // mode 'redirect': the browser goes to the provider and back (web). mode 'device': the user enters a code
-  // on the provider's site (Android app, which has no address to come back to).
+  // mode 'redirect': the browser goes to Google and back (web).
+  // mode 'native': the Android app's own Google sign-in; `clientId` is the web client id it asks a token for.
   r.get('/providers', (_req, res) => {
     res.json({
       providers: Object.keys(PROVIDERS).map((id) => {
-        const cfg = socialMode === 'device' ? deviceConfig(env, id) : providerConfig(env, id);
-        return { id, label: cfg.label, enabled: cfg.enabled, mode: socialMode };
+        if (socialMode === 'native') {
+          const clientId = typeof env.GOOGLE_CLIENT_ID === 'string' ? env.GOOGLE_CLIENT_ID : '';
+          return { id, label: PROVIDERS[id].label, enabled: Boolean(clientId), mode: 'native', clientId: clientId || null };
+        }
+        const cfg = providerConfig(env, id);
+        return { id, label: cfg.label, enabled: cfg.enabled, mode: 'redirect' };
       }),
       demo: demoAllowed,
     });
@@ -192,76 +187,46 @@ export function authRoutes(ctx) {
       return id;
     });
 
-  // ---- device login (Android app) ----
-  // Pending logins live in memory: flowId → { provider, deviceCode, interval, expiresAt, nextPollAt }.
-  const deviceFlows = new Map();
-  const MAX_FLOWS = 500;
-  const deviceStartLimit = rateLimiter({ max: 10, windowMs: 10 * 60 * 1000 });
-  const pruneFlows = () => {
-    const now = Date.now();
-    for (const [k, f] of deviceFlows) if (f.expiresAt < now) deviceFlows.delete(k);
-  };
+  // ---- Google sign-in in the Android app ----
+  // 1) the app asks for a one-time nonce, 2) Android's Google sign-in returns an ID token carrying it,
+  // 3) the token is verified here (signature, issuer, audience, expiry, nonce) and the user signed in.
+  const googleKeys = createKeyStore(fetchImpl);
+  const nonces = new Map(); // nonce → expiresAt
+  const NONCE_TTL_MS = 10 * 60 * 1000;
+  const nonceLimit = rateLimiter({ max: 20, windowMs: 10 * 60 * 1000 });
+  const nativeClientId = () => (socialMode === 'native' && typeof env.GOOGLE_CLIENT_ID === 'string' ? env.GOOGLE_CLIENT_ID : '');
 
-  r.post('/device/:provider/start', async (req, res) => {
-    const cfg = socialMode === 'device' ? deviceConfig(env, req.params.provider) : null;
-    if (!cfg) return res.status(404).json({ error: '지원하지 않는 로그인 방식입니다' });
-    if (!cfg.enabled) return res.status(400).json({ error: `${cfg.label} 로그인이 아직 설정되지 않았습니다` });
-    if (!deviceStartLimit(String(req.ip || ''))) {
+  r.post('/google/nonce', (req, res) => {
+    if (!nativeClientId()) return res.status(404).json({ error: 'Google 로그인이 아직 설정되지 않았습니다' });
+    if (!nonceLimit(String(req.ip || ''))) {
       return res.status(429).json({ error: '로그인 요청이 너무 많습니다. 잠시 후 다시 시도하세요' });
     }
-    pruneFlows();
-    if (deviceFlows.size >= MAX_FLOWS) return res.status(503).json({ error: '잠시 후 다시 시도하세요' });
-    try {
-      const d = await startDeviceLogin(cfg, fetchImpl);
-      const flowId = randomBytes(16).toString('hex');
-      const now = Date.now();
-      deviceFlows.set(flowId, {
-        provider: cfg.id,
-        deviceCode: d.deviceCode,
-        interval: d.interval,
-        expiresAt: now + d.expiresIn * 1000,
-        nextPollAt: now + d.interval * 1000,
-      });
-      res.json({ flowId, userCode: d.userCode, verificationUri: d.verificationUri, interval: d.interval, expiresIn: d.expiresIn });
-    } catch (e) {
-      console.error(`[device:${cfg.id}]`, e.message);
-      res.status(502).json({ error: `${cfg.label} 로그인을 시작하지 못했습니다. 인터넷 연결을 확인하세요` });
-    }
+    const now = Date.now();
+    for (const [k, until] of nonces) if (until < now) nonces.delete(k);
+    if (nonces.size >= 500) return res.status(503).json({ error: '잠시 후 다시 시도하세요' });
+    const nonce = randomBytes(16).toString('hex');
+    nonces.set(nonce, now + NONCE_TTL_MS);
+    res.json({ nonce, clientId: nativeClientId() });
   });
 
-  // One check per call; the app calls again after `interval` seconds while status is 'pending'.
-  r.post('/device/:provider/poll', async (req, res) => {
-    const cfg = socialMode === 'device' ? deviceConfig(env, req.params.provider) : null;
-    if (!cfg || !cfg.enabled) return res.status(404).json({ error: '지원하지 않는 로그인 방식입니다' });
-    const flowId = req.body?.flowId;
-    const flow = typeof flowId === 'string' ? deviceFlows.get(flowId) : null;
-    if (!flow || flow.provider !== cfg.id) return res.status(404).json({ error: '로그인 요청을 찾을 수 없습니다. 다시 시작하세요' });
-    const now = Date.now();
-    if (flow.expiresAt < now) {
-      deviceFlows.delete(flowId);
-      return res.json({ status: 'expired' });
+  r.post('/google/native', async (req, res) => {
+    const clientId = nativeClientId();
+    if (!clientId) return res.status(404).json({ error: 'Google 로그인이 아직 설정되지 않았습니다' });
+    const { idToken, nonce } = req.body || {};
+    if (typeof nonce !== 'string' || !nonces.has(nonce) || nonces.get(nonce) < Date.now()) {
+      return res.status(400).json({ error: '로그인 요청이 만료되었습니다. 다시 시도하세요' });
     }
-    // Asked too early: answer without bothering the provider (it would slow us down).
-    if (now < flow.nextPollAt) return res.json({ status: 'pending', interval: flow.interval });
-    flow.nextPollAt = now + flow.interval * 1000;
+    nonces.delete(nonce); // one use only
     try {
-      const r2 = await pollDeviceLogin(cfg, flow.deviceCode, fetchImpl);
-      if (r2.status === 'slow_down') {
-        flow.interval = Math.min(60, flow.interval + 5);
-        flow.nextPollAt = Date.now() + flow.interval * 1000;
-        return res.json({ status: 'pending', interval: flow.interval });
-      }
-      if (r2.status === 'pending') return res.json({ status: 'pending', interval: flow.interval });
-      deviceFlows.delete(flowId);
-      if (r2.status !== 'ok') return res.json({ status: r2.status });
-      const profile = await fetchUserProfile(cfg, r2.accessToken, fetchImpl);
-      const userId = userForProfile(cfg, profile);
+      const claims = await verifyGoogleIdToken(idToken, { clientId, nonce, keys: googleKeys });
+      const profile = cleanProfile(PROVIDERS.google.parseProfile(claims));
+      const userId = userForProfile({ id: 'google', label: 'Google' }, profile);
       startSession(req, res, userId);
-      res.json({ status: 'ok', user: selfUser(db, getUser(db, userId)) });
+      res.json({ user: selfUser(db, getUser(db, userId)) });
     } catch (e) {
-      console.error(`[device:${cfg.id}]`, e.message);
-      deviceFlows.delete(flowId);
-      res.status(502).json({ error: `${cfg.label} 로그인에 실패했습니다. 다시 시도하세요` });
+      console.error('[google:native]', e.message);
+      if (e instanceof IdTokenError) return res.status(401).json({ error: 'Google 로그인을 확인하지 못했습니다. 다시 시도하세요' });
+      res.status(502).json({ error: 'Google에 연결하지 못했습니다. 인터넷 연결을 확인하세요' });
     }
   });
 

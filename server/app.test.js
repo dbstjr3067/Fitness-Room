@@ -171,15 +171,14 @@ describe('settings, extensions and status', () => {
 });
 
 describe('oauth', () => {
-  const env = { GITHUB_CLIENT_ID: 'gh-id', GITHUB_CLIENT_SECRET: 'gh-secret' };
+  const env = { GOOGLE_CLIENT_ID: 'g-id', GOOGLE_CLIENT_SECRET: 'g-secret' };
 
   test('providers report which are configured', async () => {
     makeApp(env);
     const r = await request(app).get('/api/auth/providers');
-    expect(r.body.providers.map((p) => p.id)).toEqual(['google', 'github']);
-    expect(r.body.providers.every((p) => p.mode === 'redirect')).toBe(true);
-    expect(r.body.providers.find((p) => p.id === 'github').enabled).toBe(true);
-    expect(r.body.providers.find((p) => p.id === 'google').enabled).toBe(false);
+    expect(r.body.providers).toEqual([{ id: 'google', label: 'Google', enabled: true, mode: 'redirect' }]);
+    makeApp();
+    expect((await request(app).get('/api/auth/providers')).body.providers[0].enabled).toBe(false);
   });
 
   test('unconfigured provider redirects back with an error', async () => {
@@ -188,23 +187,23 @@ describe('oauth', () => {
     expect(decodeURIComponent(r.headers.location)).toContain('login_error=Google 로그인이 아직 설정되지 않았습니다');
   });
 
-  test('full github flow creates and reuses an account', async () => {
+  test('full Google flow creates and reuses an account', async () => {
     const fetchImpl = vi.fn(async (url) => {
-      if (url.includes('access_token')) return new Response(JSON.stringify({ access_token: 'tok' }), { status: 200 });
-      return new Response(JSON.stringify({ id: 777, login: 'octo', name: null, email: 'o@x.dev' }), { status: 200 });
+      if (url === 'https://oauth2.googleapis.com/token') return new Response(JSON.stringify({ access_token: 'tok' }), { status: 200 });
+      return new Response(JSON.stringify({ sub: '777', name: 'octo', email: 'o@x.dev', email_verified: true }), { status: 200 });
     });
     makeApp(env, fetchImpl);
 
     const login = async () => {
       const agent = request.agent(app);
-      const start = await agent.get('/api/auth/oauth/github');
+      const start = await agent.get('/api/auth/oauth/google');
       expect(start.status).toBe(302);
       const url = new URL(start.headers.location);
-      expect(url.origin + url.pathname).toBe('https://github.com/login/oauth/authorize');
-      expect(url.searchParams.get('client_id')).toBe('gh-id');
-      expect(url.searchParams.get('redirect_uri')).toBe('http://app.test/api/auth/oauth/github/callback');
+      expect(url.origin + url.pathname).toBe('https://accounts.google.com/o/oauth2/v2/auth');
+      expect(url.searchParams.get('client_id')).toBe('g-id');
+      expect(url.searchParams.get('redirect_uri')).toBe('http://app.test/api/auth/oauth/google/callback');
       const state = url.searchParams.get('state');
-      const cb = await agent.get(`/api/auth/oauth/github/callback?code=abc&state=${state}`);
+      const cb = await agent.get(`/api/auth/oauth/google/callback?code=abc&state=${state}`);
       expect(cb.status).toBe(302);
       expect(cb.headers.location).toBe('/');
       return (await agent.get('/api/auth/me')).body.user;
@@ -216,15 +215,15 @@ describe('oauth', () => {
     expect(second.id).toBe(first.id);
     expect(db.prepare('SELECT COUNT(*) AS n FROM users').get().n).toBe(1);
 
-    const tokenCall = fetchImpl.mock.calls.find(([u]) => u.includes('access_token'));
-    expect(String(tokenCall[1].body)).toContain('client_secret=gh-secret');
+    const tokenCall = fetchImpl.mock.calls.find(([u]) => u === 'https://oauth2.googleapis.com/token');
+    expect(String(tokenCall[1].body)).toContain('client_secret=g-secret');
   });
 
   test('callback rejects a mismatched state', async () => {
     makeApp(env, vi.fn());
     const agent = request.agent(app);
-    await agent.get('/api/auth/oauth/github');
-    const cb = await agent.get('/api/auth/oauth/github/callback?code=abc&state=forged');
+    await agent.get('/api/auth/oauth/google');
+    const cb = await agent.get('/api/auth/oauth/google/callback?code=abc&state=forged');
     expect(cb.status).toBe(302);
     expect(cb.headers.location).toContain('login_error=');
     expect((await agent.get('/api/auth/me')).body.user).toBeNull();
@@ -234,16 +233,17 @@ describe('oauth', () => {
     const fetchImpl = vi.fn(async () => new Response('{}', { status: 400 }));
     makeApp(env, fetchImpl);
     const agent = request.agent(app);
-    const start = await agent.get('/api/auth/oauth/github');
+    const start = await agent.get('/api/auth/oauth/google');
     const state = new URL(start.headers.location).searchParams.get('state');
-    const cb = await agent.get(`/api/auth/oauth/github/callback?code=abc&state=${state}`);
-    expect(decodeURIComponent(cb.headers.location)).toContain('GitHub 로그인에 실패했습니다');
+    const cb = await agent.get(`/api/auth/oauth/google/callback?code=abc&state=${state}`);
+    expect(decodeURIComponent(cb.headers.location)).toContain('Google 로그인에 실패했습니다');
   });
 
-  test('only Google and GitHub are offered; profiles are parsed', async () => {
+  test('only Google is offered; profiles are parsed', async () => {
     const { PROVIDERS } = await import('./oauth.js');
-    expect(Object.keys(PROVIDERS)).toEqual(['google', 'github']);
+    expect(Object.keys(PROVIDERS)).toEqual(['google']);
     expect((await request(app).get('/api/auth/oauth/naver')).status).toBe(404);
+    expect((await request(app).get('/api/auth/oauth/github')).status).toBe(404);
     expect(PROVIDERS.google.parseProfile({ sub: 'g1', name: '구글', email: 'a@g.com', picture: 'https://x/p.png' })).toMatchObject({
       id: 'g1',
       name: '구글',
