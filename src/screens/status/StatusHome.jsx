@@ -22,6 +22,7 @@ import {
 } from '../../shared/stats.js';
 import { useStatus } from './useStatus.js';
 import { ShakerStatusCard } from '../add/ShakerCard.jsx';
+import { WeeklyWeightCard } from './WeeklyWeight.jsx';
 
 export const GRID_LIMIT = 4;
 const CHANGE_WINDOW_DAYS = 30;
@@ -71,6 +72,7 @@ function StatusDashboard() {
       <CardioSection />
       <DroppedNewCard />
       {isEnabled(s.extensions, 'weighttrack') && <BodyweightCard />}
+      {isEnabled(s.extensions, 'weighttrack') && isEnabled(s.extensions, 'weeklyavg') && <WeeklyWeightCard />}
       {isEnabled(s.extensions, 'shaker') && <ShakerStatusCard />}
       <RecommendCard />
     </div>

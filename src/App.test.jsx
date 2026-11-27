@@ -152,6 +152,22 @@ describe('status (현황)', () => {
     expect(s.getByText(/몸무게 \d/)).toBeInTheDocument();
   });
 
+  test('주간 평균 체중: this week vs last week, then every week with its days', async () => {
+    const user = userEvent.setup();
+    await loginDemo(user);
+    await user.click(tab('현황'));
+    const card = await inScreen().findByRole('region', { name: '주간 평균 체중' });
+    expect(within(card).getByText('이번 주')).toBeInTheDocument();
+    expect(within(card).getByText('지난주')).toBeInTheDocument();
+    expect(within(card).getByText(/건강한 감량: 주당/)).toBeInTheDocument();
+    await user.click(within(card).getByRole('button', { name: /주별 평균 보기/ }));
+    const weeks = await inScreen().findByRole('region', { name: '주별 평균' });
+    const first = within(weeks).getAllByRole('button')[0];
+    await user.click(first);
+    expect(first).toHaveAttribute('aria-expanded', 'true');
+    expect(within(weeks).getByText('주간 평균')).toBeInTheDocument();
+  });
+
   test('re-tapping the tab resets it; switching tabs preserves it', async () => {
     const user = userEvent.setup();
     await loginDemo(user);
@@ -328,9 +344,11 @@ describe('add (추가)', () => {
     await user.type(within(sheet).getByRole('searchbox'), '스쿼트');
     await user.click(within(sheet).getByRole('button', { name: '스쿼트 선택' }));
     const group = within(log).getByRole('rowgroup', { name: 'StrongLift 5x5' });
-    expect(within(group).getByLabelText('스쿼트 세트')).toHaveValue('5');
-    expect(within(group).getByLabelText('스쿼트 반복 횟수')).toHaveValue('5');
-    const squatRow = within(group).getByLabelText('스쿼트 세트').closest('.log-entry');
+    // the new row is the last squat in the group (on leg day the demo log already has one)
+    const newSets = within(group).getAllByLabelText('스쿼트 세트').at(-1);
+    expect(newSets).toHaveValue('5');
+    expect(within(group).getAllByLabelText('스쿼트 반복 횟수').at(-1)).toHaveValue('5');
+    const squatRow = newSets.closest('.log-entry');
     expect(within(squatRow).getByText(/증량 제안/)).toBeInTheDocument();
 
     await user.click(within(routineCard).getByRole('button', { name: /루틴 변경/ }));

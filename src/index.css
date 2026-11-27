@@ -2857,3 +2857,135 @@ ul.usage-list > li::before {
   margin: 0;
   padding-left: 34px;
 }
+
+/* ---- 주간 평균 체중 ---- */
+.weekly-weight {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.ww-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.ww-weeks {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+
+.ww-weeks > div {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 10px 12px;
+  border-radius: var(--radius-sm);
+  background: var(--surface-2);
+}
+
+.ww-weeks .big {
+  font-size: 22px;
+}
+
+.ww-change {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.ww-change .tiny {
+  flex-basis: 100%;
+}
+
+.rate-badge {
+  padding: 3px 10px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 600;
+  background: var(--surface-2);
+  color: var(--text-2);
+}
+
+.rate-badge.rate-healthy {
+  background: color-mix(in srgb, var(--accent) 22%, transparent);
+  color: var(--accent-strong);
+}
+
+.rate-badge.rate-fast {
+  background: color-mix(in srgb, var(--down) 18%, transparent);
+  color: var(--down);
+}
+
+.hint-line {
+  margin: 0;
+  line-height: 1.5;
+}
+
+.ww-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.ww-list li + li {
+  border-top: 1px solid var(--border);
+}
+
+.ww-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  padding: 10px 2px;
+  border: 0;
+  background: none;
+  text-align: left;
+  color: inherit;
+}
+
+.ww-avg {
+  font-variant-numeric: tabular-nums;
+}
+
+.ww-delta {
+  min-width: 96px;
+  text-align: right;
+}
+
+.ww-days {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 0 2px 12px;
+}
+
+.ww-days table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 13.5px;
+}
+
+.ww-days td {
+  padding: 4px 0;
+}
+
+.ww-days td.num {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+.ww-days .ww-total td {
+  border-top: 1px solid var(--border);
+  font-weight: 700;
+  padding-top: 6px;
+}
+
+.ww-more {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+}

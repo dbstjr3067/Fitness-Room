@@ -102,7 +102,15 @@ describe('demo account', () => {
     expect(status.body.bodyWeights.length).toBeGreaterThan(50);
 
     const settings = await agent.get('/api/me/settings');
-    expect(settings.body.extensions).toEqual({ weighttrack: true, streak: true, today: true, stronglifts5x5: true, tier: true, shaker: true });
+    expect(settings.body.extensions).toEqual({
+      weighttrack: true,
+      streak: true,
+      today: true,
+      stronglifts5x5: true,
+      tier: true,
+      shaker: true,
+      weeklyavg: true,
+    });
 
     await agent.post('/api/auth/logout');
     // only the shared sample users remain

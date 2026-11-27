@@ -19,6 +19,7 @@ export function useStatus() {
       routineSince: data.routineSince ?? null,
       bodyWeights: data.bodyWeights,
       weeklyGoal: settings.weeklyGoal,
+      goalWeight: settings.goalWeight ?? null,
       // Routine is a core feature: adherence follows the active routine whenever one exists.
       useRoutine: Object.keys(data.routine || {}).length > 0,
       extensions: settings.extensions,

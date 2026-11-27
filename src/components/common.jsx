@@ -1,6 +1,7 @@
 import { useEffect, useId, useRef } from 'react';
 import {
   CalendarDays,
+  CalendarRange,
   Crown,
   Dumbbell,
   Flame,
@@ -29,7 +30,7 @@ export function Avatar({ user, size = 44 }) {
   );
 }
 
-const EXT_ICONS = { CalendarDays, Crown, Dumbbell, Flame, Layers, Scale, Shaker: ShakerIcon, TrendingUp, Utensils };
+const EXT_ICONS = { CalendarDays, CalendarRange, Crown, Dumbbell, Flame, Layers, Scale, Shaker: ShakerIcon, TrendingUp, Utensils };
 
 // Square tile with the extension's icon, tinted with its own color when it has one.
 export function ExtensionIcon({ ext, size = 44 }) {

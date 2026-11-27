@@ -87,7 +87,7 @@ export function seedUser(db, userId, today) {
     // The demo history covers the last year, all on this routine.
     insertRoutine(db, userId, 'PPL + 5x5', DEMO_ROUTINE, true, addDays(today, -364));
     insertRoutine(db, userId, '전신 3분할', DEMO_ROUTINE_ALT, false);
-    enableExtensions(db, userId, [...RECOMMENDED_IDS, 'stronglifts5x5', 'tier', 'shaker']);
+    enableExtensions(db, userId, [...RECOMMENDED_IDS, 'stronglifts5x5', 'tier', 'shaker', 'weeklyavg']);
     db.prepare('UPDATE user_settings SET tier_profile = ? WHERE user_id = ?').run(JSON.stringify({ sex: 'male', bodyweight: 75 }), userId);
     const wash = db.prepare('INSERT OR IGNORE INTO shaker_washes (user_id, date) VALUES (?, ?)');
     for (const ago of [9, 6, 4, 2]) wash.run(userId, addDays(today, -ago));

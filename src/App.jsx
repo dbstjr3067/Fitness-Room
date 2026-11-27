@@ -8,6 +8,7 @@ import { AppProvider, useApp } from './state/AppContext.jsx';
 import StatusHome from './screens/status/StatusHome.jsx';
 import ProgressScreen from './screens/status/ProgressScreen.jsx';
 import { BodyweightScreen, ExerciseDetailScreen, ExerciseListScreen } from './screens/status/ExerciseScreens.jsx';
+import { WeeklyWeightScreen } from './screens/status/WeeklyWeight.jsx';
 import SearchHome from './screens/search/SearchHome.jsx';
 import UserProfileScreen from './screens/search/UserProfileScreen.jsx';
 import ExerciseInfoScreen, { CustomExerciseScreen } from './screens/search/ExerciseInfoScreen.jsx';
@@ -30,6 +31,7 @@ const SHARED = {
   exercise: ExerciseDetailScreen,
   progress: ProgressScreen,
   bodyweight: BodyweightScreen,
+  weeklyWeight: WeeklyWeightScreen,
 };
 
 const TABS = [

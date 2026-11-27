@@ -224,6 +224,6 @@ describe('catalog search', () => {
   test('extensions by keyword and dependencies', () => {
     expect(searchExtensions('5x5').map((x) => x.id)).toEqual(['stronglifts5x5']);
     expect(searchExtensions('칼로리').map((x) => x.id)).toContain('caltrack');
-    expect(dependents('weighttrack')).toEqual(['caltrack']);
+    expect(dependents('weighttrack')).toEqual(['weeklyavg', 'caltrack']);
   });
 });
