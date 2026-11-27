@@ -41,8 +41,9 @@ describe('email accounts', () => {
     expect((await signUp(request(app), { displayName: 'x'.repeat(31) })).status).toBe(400);
     expect((await signUp(request(app))).status).toBe(201);
     expect((await signUp(request(app), { email: 'lifter@EXAMPLE.com' })).status).toBe(409);
-    // no name given: the part before @
-    expect((await signUp(request(app), { email: 'kim@x.io', displayName: '' })).body.user.displayName).toBe('kim');
+    // a name is required
+    expect((await signUp(request(app), { email: 'kim@x.io', displayName: '  ' })).body.error).toBe('사용자명을 입력하세요');
+    expect((await signUp(request(app), { email: 'kim@x.io', displayName: undefined })).status).toBe(400);
   });
 
   test('accounts made with an 아이디 still log in, and can add a login email', async () => {

@@ -56,6 +56,10 @@ export default function LoginScreen() {
 
   const onRegister = (e) => {
     e.preventDefault();
+    if (!form.displayName.trim()) {
+      setLoginError('사용자명을 입력하세요');
+      return;
+    }
     if (form.password !== form.password2) {
       setLoginError('비밀번호가 서로 다릅니다');
       return;
@@ -92,6 +96,28 @@ export default function LoginScreen() {
 
   const set = (k) => (e) => setForm((f) => ({ ...f, [k]: e.target.value }));
 
+  // GitHub / Google buttons; `verb` is 로그인하기 or 가입하기 (a first social login makes the account)
+  const socialButtons = (verb) =>
+    shown.length > 0 && (
+      <div className="social-list">
+        {shown.map((p) => {
+          const Icon = BRAND_ICONS[p.id];
+          return (
+            <button key={p.id} type="button" className={`social-btn social-${p.id}`} onClick={() => onSocial(p)} disabled={busy}>
+              {Icon && (
+                <span className="social-mark" aria-hidden="true">
+                  <Icon />
+                </span>
+              )}
+              <span>
+                {p.label}로 {verb}
+              </span>
+            </button>
+          );
+        })}
+      </div>
+    );
+
   if (mode === 'register') {
     return (
       <div className="screen-body login">
@@ -114,10 +140,8 @@ export default function LoginScreen() {
               <input type="password" value={form.password2} onChange={set('password2')} autoComplete="new-password" required />
             </label>
             <label>
-              <span>
-                사용자명 <span className="muted tiny">(선택, 비우면 이메일 앞부분)</span>
-              </span>
-              <input value={form.displayName} onChange={set('displayName')} maxLength={30} autoComplete="nickname" />
+              <span>사용자명</span>
+              <input value={form.displayName} onChange={set('displayName')} maxLength={30} required autoComplete="nickname" />
             </label>
             <p className="muted small">비밀번호: 8자 이상</p>
             <label className="check-row">
@@ -130,9 +154,11 @@ export default function LoginScreen() {
             </Pill>
           </form>
         </Card>
+        {socialButtons('가입하기')}
         <button type="button" className="link-btn login-switch" onClick={() => switchMode('login')}>
           이미 계정이 있나요? 로그인
         </button>
+        {deviceLogin && <DeviceLoginSheet provider={deviceLogin} onClose={() => setDeviceLogin(null)} />}
       </div>
     );
   }
@@ -174,21 +200,7 @@ export default function LoginScreen() {
         </form>
       </Card>
 
-      {shown.length > 0 && (
-        <div className="social-list">
-          {shown.map((p) => {
-            const Icon = BRAND_ICONS[p.id];
-            return (
-              <button key={p.id} type="button" className={`social-btn social-${p.id}`} onClick={() => onSocial(p)} disabled={busy}>
-                <span className="social-mark" aria-hidden="true">
-                  {Icon ? <Icon /> : null}
-                </span>
-                <span className="grow">{p.label}로 로그인하기</span>
-              </button>
-            );
-          })}
-        </div>
-      )}
+      {socialButtons('로그인하기')}
 
       <button type="button" className="signup-btn" onClick={() => switchMode('register')}>
         <UserPlus size={16} aria-hidden="true" /> 회원가입

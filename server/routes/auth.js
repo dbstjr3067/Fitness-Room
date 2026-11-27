@@ -160,7 +160,8 @@ export function authRoutes(ctx) {
     if (rawName !== undefined && rawName !== null && typeof rawName !== 'string') {
       return res.status(400).json({ error: '사용자명이 올바르지 않습니다' });
     }
-    const displayName = (rawName || '').trim() || email.split('@')[0];
+    const displayName = (rawName || '').trim();
+    if (!displayName) return res.status(400).json({ error: '사용자명을 입력하세요' });
     if (displayName.length > 30) return res.status(400).json({ error: '사용자명은 30자 이하여야 합니다' });
     if (db.prepare('SELECT 1 FROM users WHERE login_email = ?').get(email)) {
       return res.status(409).json({ error: '이미 가입된 이메일입니다' });

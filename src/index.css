@@ -788,12 +788,16 @@ h1, h2, h3, h4, p {
 }
 
 .social-mark {
-  position: absolute;
-  left: 18px;
   display: grid;
   place-items: center;
-  width: 24px;
-  height: 24px;
+  width: 20px;
+  height: 20px;
+  flex: none;
+}
+
+.social-mark svg {
+  width: 20px;
+  height: 20px;
 }
 
 .form {
@@ -3209,10 +3213,10 @@ ul.usage-list > li::before {
 
 /* ---- login: rounded-rectangle social buttons, 회원가입 ---- */
 .social-btn {
-  position: relative; /* .social-mark sits at the left edge */
   display: flex;
   align-items: center;
-  gap: 12px;
+  justify-content: center; /* logo + label centered together */
+  gap: 10px;
   width: 100%;
   min-height: 52px;
   padding: 0 16px;
@@ -3221,10 +3225,6 @@ ul.usage-list > li::before {
   font-size: 15px;
   font-weight: 700;
   text-align: center;
-}
-
-.social-btn .grow {
-  padding: 0 28px; /* clear the logo, label stays centered */
 }
 
 .social-btn.social-github {

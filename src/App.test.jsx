@@ -49,7 +49,7 @@ async function registerUser(user, { name = '리프터' } = {}) {
   await user.type(within(panel).getByLabelText('이메일'), email);
   await user.type(within(panel).getByLabelText('비밀번호'), 'password123');
   await user.type(within(panel).getByLabelText('비밀번호 확인'), 'password123');
-  await user.type(within(panel).getByLabelText(/^사용자명/), name);
+  await user.type(within(panel).getByLabelText('사용자명'), name);
   await user.click(submitButton(panel));
   await screen.findByText(email);
   return email;
@@ -114,9 +114,20 @@ describe('account (내 계정)', () => {
     await user.click(screen.getByRole('button', { name: /로그아웃/ }));
     const panel = visible();
     await user.click(await within(panel).findByRole('button', { name: '회원가입' }));
+    // GitHub / Google sign-up at the bottom
+    expect(within(panel).getByRole('button', { name: 'GitHub로 가입하기' })).toBeInTheDocument();
+    expect(within(panel).getByRole('button', { name: 'Google로 가입하기' })).toBeInTheDocument();
     await user.type(within(panel).getByLabelText('이메일'), email);
     await user.type(within(panel).getByLabelText('비밀번호'), 'password123');
     await user.type(within(panel).getByLabelText('비밀번호 확인'), 'password124');
+    await user.click(submitButton(panel));
+    // 사용자명 is required (an empty field stops the form; spaces only are refused too)
+    expect(within(panel).getByLabelText('사용자명')).toBeRequired();
+    await user.type(within(panel).getByLabelText('사용자명'), '   ');
+    await user.click(submitButton(panel));
+    expect(await screen.findByRole('alert')).toHaveTextContent('사용자명을 입력하세요');
+    await user.clear(within(panel).getByLabelText('사용자명'));
+    await user.type(within(panel).getByLabelText('사용자명'), '리프터');
     await user.click(submitButton(panel));
     expect(await screen.findByRole('alert')).toHaveTextContent('비밀번호가 서로 다릅니다');
     await user.clear(within(panel).getByLabelText('비밀번호 확인'));
