@@ -783,14 +783,7 @@ h1, h2, h3, h4, p {
   gap: 8px;
 }
 
-.social {
-  position: relative;
-  min-height: 50px;
-  border-width: 1px;
-  font-weight: 700;
-}
-
-.social:active:not(:disabled) {
+.social-btn:active:not(:disabled) {
   filter: brightness(0.94);
 }
 
@@ -801,30 +794,6 @@ h1, h2, h3, h4, p {
   place-items: center;
   width: 24px;
   height: 24px;
-}
-
-/* brand colors (official login button guidelines) */
-.pill.social-google,
-.pill.social-google:active:not(:disabled) {
-  background: #fff;
-  border-color: #747775;
-  color: #1f1f1f;
-}
-
-.divider {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  color: var(--text-3);
-  font-size: 13px;
-}
-
-.divider::before,
-.divider::after {
-  content: '';
-  flex: 1;
-  height: 1px;
-  background: var(--border);
 }
 
 .form {
@@ -3195,4 +3164,104 @@ ul.usage-list > li::before {
   color: var(--text-2);
   font-size: 11px;
   font-weight: 700;
+}
+
+/* ---- GitHub login with a code (Android app) ---- */
+.device-login {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.device-steps {
+  margin: 0;
+  padding-left: 20px;
+  color: var(--text-2);
+  font-size: 14px;
+  line-height: 1.7;
+}
+
+.device-code {
+  display: block;
+  padding: 16px 8px;
+  border-radius: var(--radius-sm);
+  background: var(--surface-2);
+  text-align: center;
+  font-size: 30px;
+  font-weight: 800;
+  letter-spacing: 0.12em;
+  font-variant-numeric: tabular-nums;
+  user-select: all;
+  -webkit-user-select: all;
+}
+
+.device-login a.pill {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  text-decoration: none;
+}
+
+.device-wait {
+  text-align: center;
+}
+
+/* ---- login: rounded-rectangle social buttons, 회원가입 ---- */
+.social-btn {
+  position: relative; /* .social-mark sits at the left edge */
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  min-height: 52px;
+  padding: 0 16px;
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  font-size: 15px;
+  font-weight: 700;
+  text-align: center;
+}
+
+.social-btn .grow {
+  padding: 0 28px; /* clear the logo, label stays centered */
+}
+
+.social-btn.social-github {
+  background: #24292f;
+  border-color: #3d444d;
+  color: #fff;
+}
+
+.social-btn.social-google {
+  background: #fff;
+  border-color: #747775;
+  color: #1f1f1f;
+}
+
+.social-btn:disabled {
+  opacity: 0.6;
+}
+
+.signup-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  width: 100%;
+  min-height: 48px;
+  border: 1px dashed var(--border);
+  border-radius: 14px;
+  background: none;
+  color: var(--text);
+  font-size: 15px;
+  font-weight: 700;
+}
+
+.login-switch {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  align-self: center;
 }

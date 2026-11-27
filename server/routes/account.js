@@ -4,7 +4,7 @@ import { join, basename } from 'node:path';
 import { randomBytes } from 'node:crypto';
 import express from 'express';
 import { checkPassword } from './auth.js';
-import { RESERVED_USERNAMES, SESSION_COOKIE, hashPassword, validateCredentials } from '../auth.js';
+import { RESERVED_USERNAMES, SESSION_COOKIE, hashPassword, normalizeEmail, validateCredentials, validatePassword } from '../auth.js';
 import { validateProfile } from '../../src/shared/caltrack.js';
 import { getExtension } from '../../src/shared/extensions.js';
 import {
@@ -115,6 +115,21 @@ export function accountRoutes(ctx) {
     res.json({ user: selfUser(db, getUser(db, req.user.id)) });
   });
 
+  // The email address used to log in (accounts made with a 아이디 can add one).
+  r.put('/login-email', (req, res) => {
+    const email = normalizeEmail(req.body?.email);
+    if (!email) return res.status(400).json({ error: '이메일 주소가 올바르지 않습니다' });
+    if (req.user.password_hash) {
+      const result = checkPassword(ctx, req, { account: `#${req.user.id}`, password: req.body?.password, hash: req.user.password_hash });
+      if (result === 'blocked') return res.status(429).json({ error: TOO_MANY });
+      if (result !== 'ok') return res.status(401).json({ error: '비밀번호가 올바르지 않습니다' });
+    }
+    const taken = db.prepare('SELECT id FROM users WHERE login_email = ?').get(email);
+    if (taken && taken.id !== req.user.id) return res.status(409).json({ error: '이미 가입된 이메일입니다' });
+    db.prepare('UPDATE users SET login_email = ? WHERE id = ?').run(email, req.user.id);
+    res.json({ user: selfUser(db, getUser(db, req.user.id)) });
+  });
+
   r.put('/password', (req, res) => {
     const { current, next } = req.body || {};
     if (req.user.password_hash) {
@@ -122,8 +137,9 @@ export function accountRoutes(ctx) {
       if (result === 'blocked') return res.status(429).json({ error: TOO_MANY });
       if (result !== 'ok') return res.status(401).json({ error: '현재 비밀번호가 올바르지 않습니다' });
     }
-    if (!req.user.username) return res.status(400).json({ error: '먼저 아이디를 정해 주세요' });
-    const err = validateCredentials({ username: req.user.username, password: next });
+    // a password needs something to log in with: an email address or an 아이디
+    if (!req.user.username && !req.user.login_email) return res.status(400).json({ error: '먼저 로그인 이메일이나 아이디를 정해 주세요' });
+    const err = validatePassword(next);
     if (err) return res.status(400).json({ error: err });
     // A demo account with its own id and password is a real account from now on (no longer removed on logout).
     db.prepare('UPDATE users SET password_hash = ?, is_demo = 0 WHERE id = ?').run(hashPassword(next), req.user.id);

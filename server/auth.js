@@ -78,6 +78,17 @@ export function cookieOptions(production, ttlMs = SESSION_TTL_MS) {
 // Ids of the built-in sample users (seed.js): nobody else may take them.
 export const RESERVED_USERNAMES = ['bench_kim', 'squat_lee', 'routine_choi', 'dead_park'];
 
+/** A login email, trimmed and lower-cased, or null when it isn't one. */
+export function normalizeEmail(v) {
+  if (typeof v !== 'string') return null;
+  const e = v.trim().toLowerCase();
+  return e.length <= 200 && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(e) ? e : null;
+}
+
+export function validatePassword(password) {
+  return typeof password !== 'string' || password.length < 8 || password.length > 72 ? '비밀번호는 8~72자여야 합니다' : null;
+}
+
 export function validateCredentials({ username, password }) {
   if (typeof username !== 'string' || !/^[a-z0-9_]{4,20}$/.test(username)) {
     return '아이디는 4~20자의 영문 소문자, 숫자, _만 사용할 수 있습니다';

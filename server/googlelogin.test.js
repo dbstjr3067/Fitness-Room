@@ -110,9 +110,12 @@ describe('signing in from the app', () => {
     return createApp({ db, env: { NODE_ENV: 'test', ...env }, ai: null, uploadDir, socialMode: 'native', fetchImpl });
   };
 
-  test('providers: only Google, in native mode with the client id the app needs', async () => {
+  test('providers in the app: Google with the client id it needs, GitHub by code', async () => {
     let r = await request(makeApp()).get('/api/auth/providers');
-    expect(r.body.providers).toEqual([{ id: 'google', label: 'Google', enabled: true, mode: 'native', clientId: CLIENT_ID }]);
+    expect(r.body.providers).toEqual([
+      { id: 'google', label: 'Google', enabled: true, mode: 'native', clientId: CLIENT_ID },
+      { id: 'github', label: 'GitHub', enabled: false, mode: 'device' },
+    ]);
     r = await request(makeApp({})).get('/api/auth/providers');
     expect(r.body.providers[0]).toMatchObject({ enabled: false, clientId: null });
   });
@@ -174,6 +177,7 @@ describe('signing in from the app', () => {
     expect((await request(web).post('/api/auth/google/nonce')).status).toBe(404);
     expect((await request(web).get('/api/auth/providers')).body.providers).toEqual([
       { id: 'google', label: 'Google', enabled: false, mode: 'redirect' },
+      { id: 'github', label: 'GitHub', enabled: false, mode: 'redirect' },
     ]);
   });
 });

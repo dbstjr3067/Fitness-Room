@@ -1,7 +1,36 @@
-# Google 로그인 설정
+# 로그인 설정 (이메일 · GitHub · Google)
 
-체단실은 Google 로그인을 지원합니다. 웹과 Android 앱이 같은 Google 프로젝트를 씁니다.
-아래 메뉴 이름은 Google Cloud 화면 개편에 따라 조금씩 다를 수 있습니다.
+체단실 로그인 화면은 위에서부터 **이메일+비밀번호 → GitHub로 로그인하기 → Google로 로그인하기 → 회원가입** 순입니다.
+
+- **이메일**: 따로 설정할 것이 없습니다. 회원가입에서 이메일·비밀번호(8자 이상)로 계정을 만들고, 같은 칸에 예전 아이디를 넣어도 로그인됩니다.
+  메일 발송 서비스가 없어 **이메일 인증과 비밀번호 찾기(재설정 메일)는 아직 지원하지 않습니다.**
+- **GitHub**: GitHub OAuth App 하나를 등록합니다(아래 GitHub 절).
+- **Google**: Google Cloud 프로젝트에 클라이언트 두 개를 만듭니다(아래 Google 절). 웹과 Android 앱이 같은 프로젝트를 씁니다.
+
+설정하지 않은 공급자는 웹에서는 버튼을 눌렀을 때 "아직 설정되지 않았습니다"를 보여 주고, 앱에서는 버튼이 숨겨집니다.
+
+---
+
+# GitHub 로그인
+
+| 어디서 | 로그인 모습 | 필요한 값 |
+|---|---|---|
+| 웹 (서버) | GitHub 페이지로 갔다가 돌아옴 | 서버 환경변수 `GITHUB_CLIENT_ID`, `GITHUB_CLIENT_SECRET` |
+| Android 앱 | 앱이 짧은 코드를 보여 주고, 휴대폰 브라우저의 github.com/login/device 에 입력 | `.env.mobile.local`의 `VITE_GITHUB_CLIENT_ID` (같은 Client ID) |
+
+앱은 GitHub의 기기 로그인(Device Flow)을 씁니다. 비밀 키가 필요 없는 방식이라 앱에는 Client ID만 들어갑니다.
+
+1. GitHub → **Settings → Developer settings → OAuth Apps → New OAuth App**
+2. Application name: 체단실, Homepage URL: `{PUBLIC_URL}`
+3. Authorization callback URL: `{PUBLIC_URL}/api/auth/oauth/github/callback`
+   (로컬 개발은 `http://localhost:3000/api/auth/oauth/github/callback`)
+4. 만든 뒤 설정 화면에서 **Enable Device Flow** 를 체크하고 저장 (앱 로그인에 필요)
+5. **Client ID** → 서버 `GITHUB_CLIENT_ID`, 앱 `VITE_GITHUB_CLIENT_ID`
+6. **Generate a new client secret** → 서버 `GITHUB_CLIENT_SECRET` (앱에는 넣지 않습니다)
+
+---
+
+# Google 로그인
 
 | 어디서 | 로그인 모습 | 필요한 값 |
 |---|---|---|
@@ -53,13 +82,14 @@
 
 ```
 VITE_GOOGLE_CLIENT_ID=1234-abcd.apps.googleusercontent.com
+VITE_GITHUB_CLIENT_ID=Ov23liAbCdEf12345678
 ```
 
-그다음 평소처럼 빌드합니다 (`npm run apk:release`). 값을 넣지 않으면 앱 로그인 화면에 Google 버튼이 나타나지 않습니다.
+그다음 평소처럼 빌드합니다 (`npm run apk:release`). 값을 넣지 않은 공급자는 앱 로그인 화면에 버튼이 나타나지 않습니다.
 
 ## 앱에서 로그인하는 모습
 
-1. 내 계정 → **Google로 계속하기**
+1. 내 계정 → **Google로 로그인하기**
 2. 휴대폰의 Google 계정 선택 창이 아래에서 올라옵니다. 계정을 고르고 계속을 누릅니다.
 3. 바로 로그인됩니다. 다음부터 같은 계정을 고르면 같은 체단실 계정으로 들어갑니다.
 

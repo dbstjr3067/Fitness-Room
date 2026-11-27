@@ -45,13 +45,14 @@ async function registerUser(user, { name = '리프터' } = {}) {
   await user.click(tab('내 계정'));
   const panel = visible();
   await user.click(await within(panel).findByRole('button', { name: '회원가입' }));
-  const username = uniq();
-  await user.type(within(panel).getByLabelText('사용자명'), name);
-  await user.type(within(panel).getByLabelText('아이디'), username);
+  const email = `${uniq()}@test.dev`;
+  await user.type(within(panel).getByLabelText('이메일'), email);
   await user.type(within(panel).getByLabelText('비밀번호'), 'password123');
+  await user.type(within(panel).getByLabelText('비밀번호 확인'), 'password123');
+  await user.type(within(panel).getByLabelText(/^사용자명/), name);
   await user.click(submitButton(panel));
-  await screen.findByText(`@${username}`);
-  return username;
+  await screen.findByText(email);
+  return email;
 }
 
 describe('app shell', () => {
@@ -72,10 +73,17 @@ describe('app shell', () => {
     render(<App />);
     await user.click(await inScreen().findByText('로그인하러 가기'));
     expect(tab('내 계정')).toHaveAttribute('aria-current', 'page');
-    // only Google is offered
-    expect(await screen.findByText('Google로 계속하기')).toBeInTheDocument();
-    expect(screen.queryByText(/카카오|네이버|GitHub/)).toBeNull();
-    await user.click(screen.getByText('Google로 계속하기'));
+    // email login on top, then GitHub, then Google, then 회원가입
+    const github = await screen.findByText('GitHub로 로그인하기');
+    const google = screen.getByText('Google로 로그인하기');
+    const login = within(visible()).getByRole('button', { name: '로그인' });
+    const signup = within(visible()).getByRole('button', { name: '회원가입' });
+    const order = [login, github, google, signup];
+    for (let i = 1; i < order.length; i++) {
+      expect(order[i - 1].compareDocumentPosition(order[i]) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    }
+    expect(screen.queryByText(/카카오|네이버/)).toBeNull();
+    await user.click(screen.getByText('Google로 로그인하기'));
     expect(screen.getByRole('alert')).toHaveTextContent('Google 로그인이 아직 설정되지 않았습니다');
   });
 });
@@ -83,21 +91,40 @@ describe('app shell', () => {
 describe('account (내 계정)', () => {
   test('register, wrong password, login, logout', async () => {
     const user = userEvent.setup();
-    const username = await registerUser(user);
+    const email = await registerUser(user);
     await user.click(screen.getByRole('button', { name: /로그아웃/ }));
     const panel = await waitFor(() => {
       const p = visible();
-      expect(within(p).getByLabelText('아이디')).toBeInTheDocument();
+      expect(within(p).getByLabelText('이메일')).toBeInTheDocument();
       return p;
     });
-    await user.type(within(panel).getByLabelText('아이디'), username);
+    await user.type(within(panel).getByLabelText('이메일'), email.toUpperCase()); // case doesn't matter
     await user.type(within(panel).getByLabelText('비밀번호'), 'wrong-pass');
     await user.click(submitButton(panel));
     expect(await screen.findByRole('alert')).toHaveTextContent('올바르지 않습니다');
     await user.clear(within(panel).getByLabelText('비밀번호'));
     await user.type(within(panel).getByLabelText('비밀번호'), 'password123');
     await user.click(submitButton(panel));
-    expect(await screen.findByText(`@${username}`)).toBeInTheDocument();
+    expect(await screen.findByText(email)).toBeInTheDocument();
+  });
+
+  test('sign-up checks: passwords must match, a used email is refused', async () => {
+    const user = userEvent.setup();
+    const email = await registerUser(user);
+    await user.click(screen.getByRole('button', { name: /로그아웃/ }));
+    const panel = visible();
+    await user.click(await within(panel).findByRole('button', { name: '회원가입' }));
+    await user.type(within(panel).getByLabelText('이메일'), email);
+    await user.type(within(panel).getByLabelText('비밀번호'), 'password123');
+    await user.type(within(panel).getByLabelText('비밀번호 확인'), 'password124');
+    await user.click(submitButton(panel));
+    expect(await screen.findByRole('alert')).toHaveTextContent('비밀번호가 서로 다릅니다');
+    await user.clear(within(panel).getByLabelText('비밀번호 확인'));
+    await user.type(within(panel).getByLabelText('비밀번호 확인'), 'password123');
+    await user.click(submitButton(panel));
+    expect(await screen.findByRole('alert')).toHaveTextContent('이미 가입된 이메일입니다');
+    await user.click(within(panel).getByRole('button', { name: /이미 계정이 있나요/ }));
+    expect(within(visible()).getByRole('button', { name: '로그인' })).toBeInTheDocument();
   });
 
   test('edit profile name and bio', async () => {
@@ -115,7 +142,7 @@ describe('account (내 계정)', () => {
 
   test('delete account needs the password', async () => {
     const user = userEvent.setup();
-    const username = await registerUser(user);
+    const email = await registerUser(user);
     await user.click(screen.getByRole('button', { name: /계정 탈퇴/ }));
     const s = inScreen();
     const submit = s.getByRole('button', { name: '계정 탈퇴' });
@@ -126,8 +153,8 @@ describe('account (내 계정)', () => {
     await user.clear(s.getByLabelText('비밀번호를 입력하세요'));
     await user.type(s.getByLabelText('비밀번호를 입력하세요'), 'password123');
     await user.click(submit);
-    expect(await screen.findByText('Google로 계속하기')).toBeInTheDocument();
-    const r = await browser.api('/auth/login', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ username, password: 'password123' }) });
+    expect(await screen.findByText('Google로 로그인하기')).toBeInTheDocument();
+    const r = await browser.api('/auth/login', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ email, password: 'password123' }) });
     expect(r.error).toBeDefined();
   });
 });
@@ -845,7 +872,7 @@ describe('audit regressions', () => {
     expect(tab('내 계정')).toHaveAttribute('aria-current', 'page');
 
     const panel = visible();
-    await user.type(within(panel).getByLabelText('아이디'), username);
+    await user.type(within(panel).getByLabelText('이메일'), username); // an older 아이디 works here too
     await user.type(within(panel).getByLabelText('비밀번호'), 'password123');
     await user.click(submitButton(panel));
     await screen.findByText(`@${username}`);

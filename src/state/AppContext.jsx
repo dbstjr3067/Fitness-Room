@@ -238,16 +238,15 @@ export function AppProvider({ children }) {
     setUser(u);
   }, []);
 
+  // `email` may also be the 아이디 of an account made before email sign-up
   const login = useCallback(
-    async (username, password) => signedIn((await api('/auth/login', { method: 'POST', body: { username, password } })).user),
+    async (email, password) => signedIn((await api('/auth/login', { method: 'POST', body: { email, password } })).user),
     [signedIn],
   );
 
   const register = useCallback(
-    async (username, password, displayName, promoOptIn = false) =>
-      signedIn(
-        (await api('/auth/register', { method: 'POST', body: { username, password, displayName, promoOptIn } })).user,
-      ),
+    async (email, password, displayName, promoOptIn = false) =>
+      signedIn((await api('/auth/register', { method: 'POST', body: { email, password, displayName, promoOptIn } })).user),
     [signedIn],
   );
 

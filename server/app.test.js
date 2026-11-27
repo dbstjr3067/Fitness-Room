@@ -184,7 +184,10 @@ describe('oauth', () => {
   test('providers report which are configured', async () => {
     makeApp(env);
     const r = await request(app).get('/api/auth/providers');
-    expect(r.body.providers).toEqual([{ id: 'google', label: 'Google', enabled: true, mode: 'redirect' }]);
+    expect(r.body.providers).toEqual([
+      { id: 'google', label: 'Google', enabled: true, mode: 'redirect' },
+      { id: 'github', label: 'GitHub', enabled: false, mode: 'redirect' },
+    ]);
     makeApp();
     expect((await request(app).get('/api/auth/providers')).body.providers[0].enabled).toBe(false);
   });
@@ -247,11 +250,11 @@ describe('oauth', () => {
     expect(decodeURIComponent(cb.headers.location)).toContain('Google 로그인에 실패했습니다');
   });
 
-  test('only Google is offered; profiles are parsed', async () => {
+  test('Google and GitHub are offered; profiles are parsed', async () => {
     const { PROVIDERS } = await import('./oauth.js');
-    expect(Object.keys(PROVIDERS)).toEqual(['google']);
+    expect(Object.keys(PROVIDERS)).toEqual(['google', 'github']);
     expect((await request(app).get('/api/auth/oauth/naver')).status).toBe(404);
-    expect((await request(app).get('/api/auth/oauth/github')).status).toBe(404);
+    expect(PROVIDERS.github.parseProfile({ id: 7, login: 'octo', name: null, avatar_url: 'https://a/x.png' })).toMatchObject({ id: 7, name: 'octo' });
     expect(PROVIDERS.google.parseProfile({ sub: 'g1', name: '구글', email: 'a@g.com', picture: 'https://x/p.png' })).toMatchObject({
       id: 'g1',
       name: '구글',

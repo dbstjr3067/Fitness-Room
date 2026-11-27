@@ -355,7 +355,15 @@ function migrateV7(db) {
   db.exec('UPDATE workouts SET completed_at = date WHERE completed_at IS NULL AND id IN (SELECT DISTINCT workout_id FROM workout_entries)');
 }
 
-const MIGRATIONS = [(db) => db.exec(V1_SCHEMA), migrateV2, migrateV3, migrateV4, migrateV5, migrateV6, migrateV7];
+// Version 8: sign up and log in with an email address (users.login_email, unique, lower-case).
+// `email` stays what a social login reported; the two are never merged automatically.
+function migrateV8(db) {
+  const has = db.prepare("SELECT COUNT(*) AS n FROM pragma_table_info('users') WHERE name = 'login_email'").get().n;
+  if (!has) db.exec('ALTER TABLE users ADD COLUMN login_email TEXT');
+  db.exec('CREATE UNIQUE INDEX IF NOT EXISTS users_login_email ON users(login_email) WHERE login_email IS NOT NULL');
+}
+
+const MIGRATIONS = [(db) => db.exec(V1_SCHEMA), migrateV2, migrateV3, migrateV4, migrateV5, migrateV6, migrateV7, migrateV8];
 
 export function migrate(db) {
   const current = db.prepare('PRAGMA user_version').get().user_version;

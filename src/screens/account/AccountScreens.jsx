@@ -9,7 +9,7 @@ import { useNav } from '../../nav/Navigator.jsx';
 import { useApp } from '../../state/AppContext.jsx';
 import LoginScreen from './LoginScreen.jsx';
 
-const PROVIDER_LABEL = { google: 'Google' };
+const PROVIDER_LABEL = { google: 'Google', github: 'GitHub' };
 
 export default function AccountHome() {
   const { user, authReady } = useApp();
@@ -48,7 +48,7 @@ function Profile() {
         <div className="grow">
           <h2>{user.displayName}</h2>
           <p className="muted small">
-            {user.username ? `@${user.username}` : user.isDemo ? '체험 계정' : '소셜 로그인 계정'}
+            {user.username ? `@${user.username}` : user.loginEmail || (user.isDemo ? '체험 계정' : '소셜 로그인 계정')}
           </p>
           {counts && (
             <p className="small counts">
@@ -62,7 +62,7 @@ function Profile() {
 
       <ul className="menu-list" aria-label="계정 메뉴">
         <MenuRow icon={Pencil} label="프로필 편집" onClick={() => nav.push('profileEdit')} />
-        <MenuRow icon={KeyRound} label="계정 설정" hint="아이디 · 비밀번호 · 복구 정보" onClick={() => nav.push('accountSettings')} />
+        <MenuRow icon={KeyRound} label="계정 설정" hint="로그인 이메일 · 비밀번호 · 복구 정보" onClick={() => nav.push('accountSettings')} />
         <MenuRow icon={LogOut} label="로그아웃" onClick={onLogout} disabled={busy} chevron={false} />
         <MenuRow icon={UserX} label="계정 탈퇴" onClick={() => nav.push('deleteAccount')} danger />
       </ul>
@@ -217,6 +217,7 @@ function FormCard({ title, children, onSubmit, submitLabel = '저장' }) {
 export function AccountSettingsScreen() {
   const { user, setUser } = useApp();
   const [username, setUsername] = useState(user.username || '');
+  const [loginEmail, setLoginEmail] = useState({ email: user.loginEmail || '', password: '' });
   const [pw, setPw] = useState({ current: '', next: '', confirm: '' });
   const [rec, setRec] = useState({ email: user.recoveryEmail || '', phone: user.recoveryPhone || '' });
 
@@ -227,6 +228,24 @@ export function AccountSettingsScreen() {
         {user.providers?.length > 0 && (
           <p className="muted small">연결된 소셜 계정: {user.providers.map((p) => PROVIDER_LABEL[p] || p).join(', ')}</p>
         )}
+        <FormCard
+          title="로그인 이메일"
+          onSubmit={async () => {
+            setUser((await api('/me/login-email', { method: 'PUT', body: { email: loginEmail.email.trim(), password: loginEmail.password } })).user);
+            setLoginEmail((v) => ({ ...v, password: '' }));
+          }}
+        >
+          <label>
+            <span>이메일</span>
+            <input type="email" value={loginEmail.email} onChange={(e) => setLoginEmail({ ...loginEmail, email: e.target.value })} autoCapitalize="none" autoComplete="email" />
+          </label>
+          {user.hasPassword && (
+            <label>
+              <span>현재 비밀번호 (확인용)</span>
+              <input type="password" value={loginEmail.password} autoComplete="current-password" onChange={(e) => setLoginEmail({ ...loginEmail, password: e.target.value })} />
+            </label>
+          )}
+        </FormCard>
         <FormCard
           title="아이디"
           onSubmit={async () => setUser((await api('/me/username', { method: 'PUT', body: { username: username.trim() } })).user)}
@@ -244,7 +263,7 @@ export function AccountSettingsScreen() {
             setPw({ current: '', next: '', confirm: '' });
           }}
         >
-          {!user.username && <p className="muted small">비밀번호로 로그인하려면 먼저 아이디를 정하세요.</p>}
+          {!user.username && !user.loginEmail && <p className="muted small">비밀번호로 로그인하려면 먼저 로그인 이메일을 정하세요.</p>}
           {user.hasPassword && (
             <label>
               <span>현재 비밀번호</span>

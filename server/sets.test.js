@@ -119,7 +119,7 @@ describe('migration to version 6', () => {
     `);
     v5.close();
     const db6 = openDb(file);
-    expect(db6.prepare('PRAGMA user_version').get().user_version).toBe(7);
+    expect(db6.prepare('PRAGMA user_version').get().user_version).toBe(8);
     const rows = db6.prepare('SELECT exercise, set_list FROM workout_entries ORDER BY id').all();
     expect(JSON.parse(rows[0].set_list)).toEqual(sets([100, 5], [100, 5], [100, 5]));
     expect(JSON.parse(rows[1].set_list)).toEqual([]);

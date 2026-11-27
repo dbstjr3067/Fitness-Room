@@ -15,7 +15,7 @@
 | 검색 | 캡슐 버튼으로 카테고리 선택. **사용자**(이름·@아이디 검색, 팔로우/취소, 공개된 루틴·진행도 엿보기), **운동 종목**(765개, 프리웨이트·머신·맨몸운동·유산소 캡슐, 맨 위 **+ 직접 추가**, 아이콘·앞/뒤 해부도에 주동근 빨강·보조근 연한 빨강 표시·자세 팁), **익스텐션**(검색 + AI 검색, 상세 화면에서 좋아요·저장·적용/해제) |
 | 추가 | 현재 루틴 카드(여러 루틴 저장·전환·편집, 요일마다 종목과 유산소 추가), 오늘의 운동일지(운동명·날짜, 종목 추가 시트에서 웨이트 738개를 카테고리별로 찾거나 직접 추가, 종목마다 세트별 무게·횟수를 한 줄씩 기록(Hevy 방식: 이전 기록 표시, 세트 추가·삭제, 새 세트는 위 세트 복사)·수행만족도 1~4, 5x5·GVT·HST 묶음은 세트 수·횟수 고정이고 무게는 진행 규칙대로 미리 계산해 그날 일지에 채워 둠(수정하기 전에는 저장 안 함), 별도 **유산소** 칸(27개 종목, 종목마다 속도·경사·시간 / 거리·시간 등 다른 측정 항목), 오늘의 메모, 자동 저장, 하단의 **작성 완료**(누른 날만 운동한 날로 집계: 이행률·연속 기록·그래프·최고 기록·티어·증량 제안) → 읽기 전용이 되고 **수정**(다시 고친 뒤 완료)·**되돌리기**(완료 취소), 루틴 불러오기, 증량 제안), 운동일지 목록(날짜 범위, 타겟 부위, 이행률), 적용된 익스텐션 카드 |
 | 알림 | 내 목표 달성, 팔로우한 사람의 달성 포스트, 새 팔로워, 홍보 메시지. 안 읽은 알림은 탭 아이콘과 항목에 빨간 점, 밝은 배경으로 표시. 달성 알림은 팔로워에게 직접 공유 |
-| 내 계정 | Google 로그인(웹: 리디렉트, 앱: 휴대폰 Google 계정 선택) + 아이디/비밀번호, 프로필 사진(기본 프로필 제공)·사용자명·소개 편집, 아이디·비밀번호 변경, 복구 이메일·전화번호, 로그아웃, 계정 탈퇴 |
+| 내 계정 | 이메일+비밀번호 로그인·회원가입(예전 아이디도 로그인 가능), GitHub 로그인(웹: 리디렉트, 앱: 기기 코드), Google 로그인(웹: 리디렉트, 앱: 휴대폰 Google 계정 선택), 로그인 이메일 변경, 프로필 사진(기본 프로필 제공)·사용자명·소개 편집, 아이디·비밀번호 변경, 복구 이메일·전화번호, 로그아웃, 계정 탈퇴 |
 | 설정 | 다크/라이트 테마, kg/lbs, 주간 목표 운동일, 목표 몸무게, 루틴·진행도 공개/비공개, 홍보성 알림 수신, 익스텐션 켜기/끄기 |
 
 ### 익스텐션
@@ -101,7 +101,7 @@ npm run serve
 ## Android 앱 (APK)
 
 Android 앱은 서버 없이 혼자 동작합니다. `server/`의 API 코드를 앱 안에서 그대로 실행하고(`src/local/`: 작은 Express 대체 라우터 + WebAssembly SQLite), 데이터는 휴대폰에 저장됩니다(IndexedDB).
-앱 안에서는 소셜 로그인과 AI(사진 분석, Claude 검색)를 쓸 수 없고, 아이디/비밀번호 로그인·체험 계정·키워드 AI 검색은 동작합니다.
+앱 안에서는 AI(사진 분석, Claude 검색)를 쓸 수 없고, 이메일 로그인·체험 계정·키워드 AI 검색은 동작합니다. Google·GitHub 로그인은 빌드할 때 Client ID를 넣으면 동작합니다.
 
 빌드에는 JDK 21과 Android SDK(platform 36, build-tools 36)가 필요합니다.
 
@@ -135,6 +135,8 @@ npm test
 - `server/app.test.js` — 회원가입·로그인·로그아웃, 세션 만료, 로그인 시도 제한, OAuth 흐름(모의 응답)
 - `server/features.test.js` — DB 변환(이전 버전 → 새 구조), 운동일지·루틴·몸무게, 팔로우·검색·공개 설정, 알림·공유·홍보, 프로필·사진·계정 탈퇴, 익스텐션, 식단, AI(모의 클라이언트)
 - `server/hardening.test.js` — 날짜 범위(2000~2100년), 체험 계정 제한·정리·예약 아이디, 로그인 시도 제한(계정·주소·비밀번호 변경·탈퇴), 소셜 로그인 오류·시간 초과, 종목 id·입력 형식 검사, 비공개 프로필, 세션 연장, DB 버전 5(고아 데이터 정리·색인)
+- `server/emaillogin.test.js` — 이메일 가입·로그인(대소문자 무시·중복·형식·비밀번호 길이), 예전 아이디 로그인, 로그인 이메일 변경
+- `server/githublogin.test.js` — GitHub 기기 로그인(코드 발급·대기·만료·거절·속도 조절), 웹에서는 비활성
 - `server/googlelogin.test.js` — Google ID 토큰 검증(실제 RSA 서명: 위조·다른 앱·만료·발급자·알고리즘·nonce, 공개 키 캐시와 교체), 앱 로그인(nonce 1회 사용·재사용 차단·같은 계정 재사용·Google 연결 실패)
 - `server/cardio.test.js` — 유산소 기록 저장·검증, 프로그램 묶음 제한(일지·루틴), 직접 추가 유산소, 체험 계정 유산소, DB 버전 4 변환
 - `server/extras.test.js` — 직접 추가 운동(검증·중복·다른 사용자 접근 차단·재시작 후 복원), 세척 기록, 티어(프로필·최고값 유지·승급·3대 합계·일지 자동 갱신·탈퇴 시 삭제)
@@ -156,13 +158,16 @@ npm test
 | `TRUST_PROXY` | 리버스 프록시 뒤에서 실행할 때 Express `trust proxy` 값 (예: `1`, `loopback`). 지정하지 않으면 모든 접속이 프록시 주소 하나로 보여 로그인·체험 계정 제한이 함께 걸림 |
 | `NODE_ENV` | `production`이면 쿠키에 `Secure` 적용 |
 | `GOOGLE_CLIENT_ID` / `GOOGLE_CLIENT_SECRET` | Google 로그인 |
+| `GITHUB_CLIENT_ID` / `GITHUB_CLIENT_SECRET` | GitHub 로그인 (앱의 기기 로그인은 `GITHUB_CLIENT_ID`만 사용) |
 
-### Google 로그인 설정
+### Google · GitHub 로그인 설정
 
 설정하면 로그인 버튼이 동작합니다. 단계별 등록 방법은 [docs/SOCIAL_LOGIN.md](docs/SOCIAL_LOGIN.md)에 있습니다.
 
 - **웹**: 일반 OAuth 리디렉트. 서버 환경변수 `GOOGLE_CLIENT_ID`/`GOOGLE_CLIENT_SECRET`(웹 애플리케이션 클라이언트), 콜백 주소 `{PUBLIC_URL}/api/auth/oauth/google/callback`
 - **Android 앱**: 휴대폰의 Google 계정 선택 창(Credential Manager, `android/.../GoogleSignInPlugin.java`). 받은 ID 토큰은 앱 안의 서버가 Google 공개 키로 검증합니다(`server/googleIdToken.js`: 서명·발급자·대상·만료·일회용 nonce). 빌드할 때 `.env.mobile.local`에 `VITE_GOOGLE_CLIENT_ID=<웹 클라이언트 ID>`를 넣고, Google Cloud에 Android 클라이언트(패키지 `com.cheodansil.app` + 서명 키 SHA-1)를 등록합니다. 비워 두면 앱에서는 Google 버튼이 숨겨집니다.
+- **GitHub**: 웹은 OAuth 리디렉트(콜백 `{PUBLIC_URL}/api/auth/oauth/github/callback`), 앱은 기기 로그인(Device Flow: 앱이 보여 주는 코드를 github.com/login/device 에 입력). OAuth App에서 **Enable Device Flow**를 켜고, 앱 빌드 때 `.env.mobile.local`에 `VITE_GITHUB_CLIENT_ID=<Client ID>`를 넣습니다.
+- **이메일**: 설정 없이 동작. 메일 발송 서비스가 없어 이메일 인증·비밀번호 재설정 메일은 지원하지 않습니다.
 
 ## 폴더 구조
 

@@ -44,6 +44,7 @@ export function selfUser(db, u) {
   return {
     ...publicUser(u),
     email: u.email,
+    loginEmail: u.login_email || '',
     recoveryEmail: u.recovery_email || '',
     recoveryPhone: u.recovery_phone || '',
     hasPassword: Boolean(u.password_hash),

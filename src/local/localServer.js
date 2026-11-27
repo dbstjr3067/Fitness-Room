@@ -103,11 +103,15 @@ function listenAppState(saver) {
     .catch(() => {});
 }
 
-// Google login: the web client id the phone's Google sign-in issues ID tokens for, baked in at build time
-// from .env.mobile.local (see docs/SOCIAL_LOGIN.md). A client id is public; no secret is in the app.
+// Social login ids baked in at build time from .env.mobile.local (see docs/SOCIAL_LOGIN.md):
+// Google: the web client id the phone's Google sign-in issues ID tokens for; GitHub: the OAuth App's client id
+// (device flow needs no secret). Client ids are public; no secret is in the app.
 function socialLoginEnv() {
-  const id = (import.meta.env || {}).VITE_GOOGLE_CLIENT_ID;
-  return id ? { GOOGLE_CLIENT_ID: id } : {};
+  const env = import.meta.env || {};
+  const out = {};
+  if (env.VITE_GOOGLE_CLIENT_ID) out.GOOGLE_CLIENT_ID = env.VITE_GOOGLE_CLIENT_ID;
+  if (env.VITE_GITHUB_CLIENT_ID) out.GITHUB_CLIENT_ID = env.VITE_GITHUB_CLIENT_ID;
+  return out;
 }
 
 export async function startLocalServer() {

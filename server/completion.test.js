@@ -97,7 +97,7 @@ describe('작성 완료', () => {
     `);
     v6.close();
     const db7 = openDb(file);
-    expect(db7.prepare('PRAGMA user_version').get().user_version).toBe(7);
+    expect(db7.prepare('PRAGMA user_version').get().user_version).toBe(8);
     expect(db7.prepare('SELECT date, completed_at FROM workouts ORDER BY date').all()).toEqual([
       { date: '2026-10-01', completed_at: '2026-10-01' },
       { date: '2026-10-02', completed_at: null },
