@@ -1,5 +1,6 @@
 // 운동일지, 루틴, 몸무게, 현황 data.
 import express from 'express';
+import { addDays } from '../../src/shared/date.js';
 import { transaction } from '../db.js';
 import { PROGRAM_IDS } from '../../src/shared/extensions.js';
 import { EXERCISES, canUseInProgram, cardioMetricsOf, isCardio } from '../../src/shared/exercises.js';
@@ -254,10 +255,38 @@ export function workoutRoutes(ctx) {
         const row = entryRow(e, kindOf(e.exercise));
         ins.run(id, e.exercise, row.weight, row.unit, row.sets, row.reps, e.rating ?? null, row.program, i, row.metrics, row.setList);
       });
+      // a finished day with every exercise removed is no longer a workout day
+      if (!entries.length) db.prepare('UPDATE workouts SET completed_at = NULL WHERE id = ?').run(id);
     });
-    const achievements = entries.length ? checkWorkoutAchievements(db, uid, date) : [];
     const [w] = loadWorkouts(db, uid, { from: date, to: date });
+    // achievements come with 작성 완료; edits of a finished day can still set a new record
+    const achievements = w?.completed ? checkWorkoutAchievements(db, uid, date) : [];
     res.json({ workout: w || null, achievements });
+  });
+
+  // ---- 작성 완료 / 되돌리기: only finished days count as workout days ----
+  r.post('/workouts/:date/complete', (req, res) => {
+    const { date } = req.params;
+    if (!isDate(date)) return bad(res, '날짜 형식이 올바르지 않습니다');
+    // a day that hasn't come yet can't be done (one day of slack for time zones)
+    if (date > addDays(localToday(null), 1)) return bad(res, '아직 오지 않은 날은 완료할 수 없습니다');
+    const uid = req.user.id;
+    const [w] = loadWorkouts(db, uid, { from: date, to: date });
+    if (!w) return res.status(404).json({ error: '운동일지를 찾을 수 없습니다' });
+    if (!w.entries.length) return bad(res, '운동을 하나 이상 기록해야 완료할 수 있습니다');
+    if (!w.completed) db.prepare("UPDATE workouts SET completed_at = datetime('now') WHERE id = ?").run(w.id);
+    const achievements = checkWorkoutAchievements(db, uid, date);
+    const [done] = loadWorkouts(db, uid, { from: date, to: date });
+    res.json({ workout: done, achievements });
+  });
+
+  r.delete('/workouts/:date/complete', (req, res) => {
+    const { date } = req.params;
+    if (!isDate(date)) return bad(res, '날짜 형식이 올바르지 않습니다');
+    const changes = db.prepare('UPDATE workouts SET completed_at = NULL WHERE user_id = ? AND date = ?').run(req.user.id, date).changes;
+    if (!changes) return res.status(404).json({ error: '운동일지를 찾을 수 없습니다' });
+    const [w] = loadWorkouts(db, req.user.id, { from: date, to: date });
+    res.json({ workout: w });
   });
 
   r.delete('/workouts/:date', (req, res) => {

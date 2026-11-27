@@ -113,7 +113,7 @@ export function processTierLogs(db, userId, today) {
   const from = state?.processed_through ? addDays(state.processed_through, 1) : undefined;
   const to = addDays(today, -1);
   if (from && from > to) return [];
-  const workouts = loadWorkouts(db, userId, { from, to });
+  const workouts = loadWorkouts(db, userId, { from, to }).filter((w) => w.completed);
   const promotions = [];
   transaction(db, () => {
     let partsChanged = false;

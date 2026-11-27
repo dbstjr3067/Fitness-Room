@@ -108,7 +108,7 @@ export function socialRoutes(ctx) {
       routine: routine ? routine.days : null,
       routineName: routine?.name || null,
       routineSince: routine?.activatedAt || null,
-      workouts: loadWorkouts(db, u.id, { from: addDays(todayStr(), -400) }),
+      workouts: loadWorkouts(db, u.id, { from: addDays(todayStr(), -400) }).filter((w) => w.completed),
       weeklyGoal: settings.weeklyGoal,
     });
   });

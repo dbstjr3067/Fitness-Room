@@ -347,7 +347,15 @@ function migrateV6(db) {
   }
 }
 
-const MIGRATIONS = [(db) => db.exec(V1_SCHEMA), migrateV2, migrateV3, migrateV4, migrateV5, migrateV6];
+// Version 7: 작성 완료 — only finished logs count as workout days. Existing logs with exercises were
+// already counted, so they start finished.
+function migrateV7(db) {
+  const has = db.prepare("SELECT COUNT(*) AS n FROM pragma_table_info('workouts') WHERE name = 'completed_at'").get().n;
+  if (!has) db.exec('ALTER TABLE workouts ADD COLUMN completed_at TEXT');
+  db.exec('UPDATE workouts SET completed_at = date WHERE completed_at IS NULL AND id IN (SELECT DISTINCT workout_id FROM workout_entries)');
+}
+
+const MIGRATIONS = [(db) => db.exec(V1_SCHEMA), migrateV2, migrateV3, migrateV4, migrateV5, migrateV6, migrateV7];
 
 export function migrate(db) {
   const current = db.prepare('PRAGMA user_version').get().user_version;

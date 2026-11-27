@@ -10,6 +10,13 @@ import { V1_SCHEMA, openDb } from './db.js';
 import { broadcastPromo } from './routes/social.js';
 import { REFUSAL_TEXT } from './ai.js';
 
+// Save a day and mark it 작성 완료 (only finished days count as workout days).
+const finish = async (agent, date, body) => {
+  const r = await agent.put(`/api/workouts/${date}`).send(body);
+  if (r.status !== 200) return r;
+  return agent.post(`/api/workouts/${date}/complete`);
+};
+
 let db;
 let app;
 let uploadDir;
@@ -54,7 +61,7 @@ describe('migration from the first database version', () => {
     old.close();
 
     const migrated = openDb(file);
-    expect(migrated.prepare("PRAGMA user_version").get().user_version).toBe(6);
+    expect(migrated.prepare("PRAGMA user_version").get().user_version).toBe(7);
     const ext = migrated.prepare('SELECT extension_id FROM user_extensions ORDER BY extension_id').all().map((r) => r.extension_id);
     expect(ext).toEqual(['streak', 'today', 'weighttrack']);
     const routine = migrated.prepare('SELECT * FROM routines').get();
@@ -68,7 +75,7 @@ describe('migration from the first database version', () => {
     expect(migrated.prepare('SELECT COUNT(*) AS n FROM workout_entries WHERE workout_id = 1').get().n).toBe(2);
     // running again is a no-op
     migrated.close();
-    expect(openDb(file).prepare("PRAGMA user_version").get().user_version).toBe(6);
+    expect(openDb(file).prepare("PRAGMA user_version").get().user_version).toBe(7);
   });
 });
 
@@ -119,11 +126,11 @@ describe('workout logs', () => {
 
   test('first log and personal records create achievements once', async () => {
     const { agent } = await newUser();
-    let r = await agent.put('/api/workouts/2026-10-20').send({ entries: [entry('squat', 100)] });
+    let r = await finish(agent, '2026-10-20', { entries: [entry('squat', 100)] });
     expect(r.body.achievements.map((a) => a.key)).toEqual(['first_workout']);
-    r = await agent.put('/api/workouts/2026-10-22').send({ entries: [entry('squat', 105)] });
+    r = await finish(agent, '2026-10-22', { entries: [entry('squat', 105)] });
     expect(r.body.achievements.map((a) => a.key)).toEqual(['pr:squat:105']);
-    r = await agent.put('/api/workouts/2026-10-22').send({ entries: [entry('squat', 105)], memo: '수정' });
+    r = await finish(agent, '2026-10-22', { entries: [entry('squat', 105)], memo: '수정' });
     expect(r.body.achievements).toEqual([]);
     const notes = (await agent.get('/api/notifications')).body.notifications;
     expect(notes.map((x) => x.title)).toEqual(['스쿼트 최고 중량 105kg 달성', '첫 운동일지 작성']);
@@ -222,7 +229,7 @@ describe('follow, search and profile privacy', () => {
   test('private profiles hide routine and progress', async () => {
     const a = await newUser();
     const b = await newUser();
-    await b.agent.put('/api/workouts/2026-10-27').send({ entries: [entry('squat', 100)] });
+    await finish(b.agent, '2026-10-27', { entries: [entry('squat', 100)] });
     let r = await a.agent.get(`/api/users/${b.user.id}`);
     expect(r.body.isPublic).toBe(true);
     expect(r.body.workouts).toHaveLength(1);
@@ -246,8 +253,8 @@ describe('notifications and sharing', () => {
   test('read one, read all, and others cannot touch them', async () => {
     const a = await newUser();
     const b = await newUser();
-    await a.agent.put('/api/workouts/2026-10-20').send({ entries: [entry('squat', 100)] });
-    await a.agent.put('/api/workouts/2026-10-22').send({ entries: [entry('squat', 110)] });
+    await finish(a.agent, '2026-10-20', { entries: [entry('squat', 100)] });
+    await finish(a.agent, '2026-10-22', { entries: [entry('squat', 110)] });
     const [first] = (await a.agent.get('/api/notifications')).body.notifications;
     expect((await b.agent.post(`/api/notifications/${first.id}/read`)).status).toBe(404);
     await a.agent.post(`/api/notifications/${first.id}/read`);
@@ -261,7 +268,7 @@ describe('notifications and sharing', () => {
     const fan = await newUser();
     const stranger = await newUser();
     await fan.agent.post(`/api/users/${a.user.id}/follow`);
-    const r = await a.agent.put('/api/workouts/2026-10-20').send({ entries: [entry('squat', 100)] });
+    const r = await finish(a.agent, '2026-10-20', { entries: [entry('squat', 100)] });
     const id = r.body.achievements[0].id;
     expect((await stranger.agent.post(`/api/achievements/${id}/share`)).status).toBe(404);
     const share = await a.agent.post(`/api/achievements/${id}/share`);

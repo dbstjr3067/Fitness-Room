@@ -354,6 +354,9 @@ describe('add (추가)', () => {
     expect(within(routineCard).getByText('PPL + 5x5')).toBeInTheDocument();
     const log = inScreen().getByRole('region', { name: /운동일지$/ });
     expect(within(log).getByRole('group', { name: 'StrongLift 5x5' })).toBeInTheDocument();
+    // the demo's today is already finished: read-only until 수정
+    expect(within(log).queryByRole('button', { name: 'StrongLift 5x5 종목 추가' })).toBeNull();
+    await user.click(within(log).getByRole('button', { name: '수정' }));
 
     // a 5x5 exercise gets 5 sets × 5 reps that can't be changed; only the weights can
     await user.click(within(log).getByRole('button', { name: 'StrongLift 5x5 종목 추가' }));
@@ -703,6 +706,8 @@ describe('audit regressions', () => {
         `/workouts/${earlier}`,
         json({ entries: [{ exercise: 'squat', unit: 'kg', setList: Array(5).fill({ weight: 100, reps: 5 }), rating: 3, program: 'stronglifts5x5' }] }, 'PUT'),
       );
+      // only finished days count for the plan
+      await browser.api(`/workouts/${earlier}/complete`, { method: 'POST' });
     });
     // 현황: today's plan already shows sets × reps and the weight
     expect(await screen.findByText('5×5 102.5kg')).toBeInTheDocument();
@@ -718,6 +723,41 @@ describe('audit regressions', () => {
     await user.type(within(log).getByLabelText('스쿼트 5세트 무게'), '100');
     await waitFor(() => expect(within(log).getByText('저장됨')).toBeInTheDocument(), { timeout: 4000 });
     expect((await savedLog()).entries[0].setList.map((x) => x.weight)).toEqual([102.5, 102.5, 102.5, 102.5, 100]);
+    expect((await savedLog()).completed).toBe(false);
+  });
+
+  test('작성 완료 → read-only with 수정 / 되돌리기; 수정 → 완료; 되돌리기 cancels it', async () => {
+    const user = userEvent.setup();
+    await apiUser();
+    const log = await openAdd(user);
+    const finish = () => within(log).getByRole('button', { name: '작성 완료' });
+    // nothing logged yet: can't finish
+    expect(finish()).toBeDisabled();
+    await user.click(within(log).getByRole('button', { name: '종목 추가' }));
+    const sheet = screen.getByRole('dialog', { name: '종목 추가' });
+    await user.type(within(sheet).getByRole('searchbox'), '벤치');
+    await user.click(within(sheet).getByRole('button', { name: '벤치프레스 선택' }));
+    await user.type(within(log).getByLabelText('벤치프레스 1세트 무게'), '60');
+    await user.click(finish());
+    await waitFor(async () => expect((await savedLog()).completed).toBe(true));
+    // finished: read-only, 수정 (left) and 되돌리기 (right)
+    const actions = within(log).getByRole('group', { name: '운동일지 작성 완료' });
+    expect(within(actions).getAllByRole('button').map((b) => b.textContent)).toEqual(['수정', '되돌리기']);
+    expect(within(log).queryByRole('button', { name: '종목 추가' })).toBeNull();
+    expect(within(log).getByLabelText('오늘의 메모')).toHaveAttribute('readonly');
+    expect(within(log).getByText('작성 완료')).toBeInTheDocument(); // the chip next to the date
+    // 수정 → edit again → 완료
+    await user.click(within(actions).getByRole('button', { name: '수정' }));
+    await user.type(within(log).getByLabelText('오늘의 메모'), '좋았음');
+    await user.click(within(log).getByRole('button', { name: '완료' }));
+    await waitFor(() => expect(within(log).getByRole('button', { name: '되돌리기' })).toBeInTheDocument());
+    expect((await savedLog())).toMatchObject({ completed: true, memo: '좋았음' });
+    // 되돌리기 → not a workout day any more
+    await user.click(within(log).getByRole('button', { name: '되돌리기' }));
+    await waitFor(async () => expect((await savedLog()).completed).toBe(false));
+    expect(within(log).getByRole('button', { name: '작성 완료' })).toBeEnabled();
+    // 현황 counts finished days only
+    expect((await browser.api('/status')).workouts.filter((w) => w.completed)).toHaveLength(0);
   });
 
   test('a memo-only day survives leaving and coming back', async () => {

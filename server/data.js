@@ -105,7 +105,7 @@ export function loadWorkouts(db, userId, { from, to } = {}) {
   }
   const rows = db
     .prepare(
-      `SELECT w.id, w.date, w.split_name, w.memo, e.id AS eid, e.exercise, e.weight, e.unit, e.sets, e.reps, e.rating, e.program, e.metrics, e.set_list
+      `SELECT w.id, w.date, w.split_name, w.memo, w.completed_at, e.id AS eid, e.exercise, e.weight, e.unit, e.sets, e.reps, e.rating, e.program, e.metrics, e.set_list
        FROM workouts w LEFT JOIN workout_entries e ON e.workout_id = w.id
        WHERE ${where.join(' AND ')} ORDER BY w.date, e.position, e.id`,
     )
@@ -113,7 +113,15 @@ export function loadWorkouts(db, userId, { from, to } = {}) {
   const byId = new Map();
   for (const r of rows) {
     if (!byId.has(r.id)) {
-      byId.set(r.id, { id: r.id, date: r.date, splitName: r.split_name || '', memo: r.memo || '', entries: [] });
+      byId.set(r.id, {
+        id: r.id,
+        date: r.date,
+        splitName: r.split_name || '',
+        memo: r.memo || '',
+        // only days marked 작성 완료 count as workout days
+        completed: Boolean(r.completed_at),
+        entries: [],
+      });
     }
     if (r.eid) {
       byId.get(r.id).entries.push({
@@ -195,7 +203,8 @@ export function recordAchievements(db, userId, list) {
 
 export function checkWorkoutAchievements(db, userId, date) {
   const settings = readSettings(db, userId);
-  const workouts = loadWorkouts(db, userId);
+  // only finished days (작성 완료) count
+  const workouts = loadWorkouts(db, userId).filter((w) => w.completed);
   const routine = activeRoutine(db, userId);
   const found = detectWorkoutAchievements(workouts, {
     date,

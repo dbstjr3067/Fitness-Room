@@ -10,6 +10,13 @@ import { openDb } from './db.js';
 import { getExercise, setCustomExercises } from '../src/shared/exercises.js';
 import { thresholdsFor } from '../src/shared/tiers.js';
 
+// Save a day and mark it 작성 완료 (only finished days count as workout days).
+const finish = async (agent, date, body) => {
+  const r = await agent.put(`/api/workouts/${date}`).send(body);
+  if (r.status !== 200) return r;
+  return agent.post(`/api/workouts/${date}/complete`);
+};
+
 let db;
 let app;
 const uploadDir = mkdtempSync(join(tmpdir(), 'fr-extras-'));
@@ -176,7 +183,7 @@ describe('티어', () => {
   test('logs update tiers after the day ends; the first pass is a quiet placement', async () => {
     const { agent } = await tierUser();
     await agent.put('/api/tiers/profile').send(male80);
-    await agent.put('/api/workouts/2026-11-01').send({ entries: [entry('squat', 100), entry('bench_press', 80, { rating: 1 })] });
+    await finish(agent, '2026-11-01', { entries: [entry('squat', 100), entry('bench_press', 80, { rating: 1 })] });
 
     let r = await agent.get('/api/tiers?today=2026-11-05');
     expect(r.body.records.map((x) => x.lift)).toEqual(['squat']); // rating 1 sets don't count
@@ -184,7 +191,7 @@ describe('티어', () => {
     expect(r.body.promotions).toEqual([]);
 
     // today's log waits until tomorrow
-    await agent.put('/api/workouts/2026-11-06').send({ entries: [entry('squat', 160)] });
+    await finish(agent, '2026-11-06', { entries: [entry('squat', 160)] });
     r = await agent.get('/api/tiers?today=2026-11-06');
     expect(r.body.records[0].value).toBe(116.7);
     r = await agent.get('/api/tiers?today=2026-11-07');

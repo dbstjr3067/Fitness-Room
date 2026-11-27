@@ -49,7 +49,10 @@ describe('server running inside the app (mobile build)', () => {
       entries: [{ exercise: 'bench_press', weight: 60, unit: 'kg', sets: 5, reps: 5, rating: 3, program: null }],
     });
     expect(put.status).toBe(200);
-    expect(put.body.achievements.map((a) => a.key)).toEqual(['first_workout']);
+    expect(put.body.achievements).toEqual([]); // not finished yet
+    const done = await call('POST', '/api/workouts/2026-11-07/complete');
+    expect(done.body.workout.completed).toBe(true);
+    expect(done.body.achievements.map((a) => a.key)).toEqual(['first_workout']);
     expect((await call('GET', '/api/workouts/2026-11-07')).body.workout.entries[0].weight).toBe(60);
     expect((await call('GET', '/api/nope')).status).toBe(404);
     expect((await call('PUT', '/api/workouts/2026-02-30', { entries: [] })).status).toBe(400);

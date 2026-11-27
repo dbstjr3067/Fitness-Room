@@ -1,6 +1,6 @@
 // 운동일지: one day's log, edited in place and auto-saved.
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { ArrowUp, ArrowDown, Check, ChevronDown, ChevronUp, List, Lock, MoreHorizontal, Plus, Repeat, RotateCw, Trash2, Download, X } from 'lucide-react';
+import { ArrowUp, ArrowDown, Check, ChevronDown, ChevronUp, List, Lock, MoreHorizontal, Pencil, Plus, Repeat, RotateCw, Trash2, Download, Undo2, X } from 'lucide-react';
 import { api } from '../../api.js';
 import { IconButton, Pill } from '../../components/ui.jsx';
 import ExerciseIcon from '../../components/ExerciseIcon.jsx';
@@ -192,7 +192,8 @@ export default function WorkoutLog({ date, onOpenList, onDeleted, isToday, busyR
   const routine = data?.routine || {};
   const routineDay = routine[weekday(date)];
   const saved = useMemo(() => workouts.find((w) => w.date === date) || null, [workouts, date]);
-  const others = useMemo(() => workouts.filter((w) => w.date !== date), [workouts, date]);
+  // history for suggestions, 이전 and program plans: finished days only (작성 완료)
+  const others = useMemo(() => workouts.filter((w) => w.date !== date && w.completed), [workouts, date]);
   const programs = enabledPrograms(settings.extensions);
 
   // Today and later: the routine's 5x5 / GVT / HST exercises are already filled in with their planned weights
@@ -221,6 +222,11 @@ export default function WorkoutLog({ date, onOpenList, onDeleted, isToday, busyR
   const [draft, setDraft] = useState(initial.draft);
   const [saveState, setSaveState] = useState(initial.pending ? 'pending' : saved ? 'saved' : 'idle');
   const [panel, setPanel] = useState(null); // { key, kind: 'rating' | 'menu' }
+  // 작성 완료: a finished day is read-only until 수정; only finished days count as workout days.
+  const done = Boolean(saved?.completed);
+  const [editing, setEditing] = useState(() => initial.pending && Boolean(saved?.completed));
+  const [finishing, setFinishing] = useState(false);
+  const readOnly = done && !editing;
   // Exercises show a one-line summary; tapping one opens its sets for editing (new ones start open).
   const [openSets, setOpenSets] = useState(() => new Set());
   const toggleSets = (key) =>
@@ -482,13 +488,67 @@ export default function WorkoutLog({ date, onOpenList, onDeleted, isToday, busyR
     }
   };
 
+  // ---- 작성 완료 / 수정 / 되돌리기 ----
+  const hasExercises = draft.entries.length > 0;
+  const future = date > todayStr();
+  // Saves what's on screen first (also untouched planned program rows), then marks the day finished.
+  const finishDay = async () => {
+    if (finishing || deletingRef.current) return;
+    if (!hasExercises) {
+      showToast('운동을 하나 이상 기록해야 완료할 수 있어요');
+      if (editing) setEditing(false);
+      return;
+    }
+    setFinishing(true);
+    try {
+      if (dirty.current || !saved || timer.current) {
+        dirty.current = true;
+        await save();
+        if (dirty.current) return; // the save failed; its message is already shown
+      } else {
+        await inflight.current;
+      }
+      const res = await api(`/workouts/${date}/complete`, { method: 'POST' });
+      synced.current = res.workout;
+      upsertWorkout(date, res.workout);
+      announce(res.achievements);
+      setEditing(false);
+      setOpenSets(new Set());
+    } catch (e) {
+      showToast(e.message);
+    } finally {
+      setFinishing(false);
+    }
+  };
+
+  const undoFinish = async () => {
+    if (finishing) return;
+    setFinishing(true);
+    try {
+      const res = await api(`/workouts/${date}/complete`, { method: 'DELETE' });
+      synced.current = res.workout;
+      upsertWorkout(date, res.workout);
+      showToast('작성 완료를 되돌렸어요. 다시 완료하기 전에는 운동한 날로 세지 않아요');
+    } catch (e) {
+      showToast(e.message);
+    } finally {
+      setFinishing(false);
+    }
+  };
+
+  // Not finished any more (되돌리기 elsewhere, or every exercise removed): leave edit mode.
+  useEffect(() => {
+    if (!done && editing) setEditing(false);
+  }, [done, editing]);
+
   // Groups: 일반 + each enabled program (+ programs still present in this log).
   const weightEntries = draft.entries.filter((e) => !isCardioRow(e));
   const cardioEntries = draft.entries.filter(isCardioRow);
   const groupIds = [null, ...new Set([...programs.map((p) => p.id), ...weightEntries.map((e) => e.program).filter(Boolean)])];
+  // this week's sessions: finished days, plus this one once it is finished
   const withDraft = useMemo(
-    () => [...others, { date, entries: toPayload(draft).entries }],
-    [others, date, draft],
+    () => (done ? [...others, { date, entries: toPayload(draft).entries }] : others),
+    [others, date, draft, done],
   );
 
   const ratingPanel = (e) => (
@@ -529,6 +589,7 @@ export default function WorkoutLog({ date, onOpenList, onDeleted, isToday, busyR
     <button
       type="button"
       className={`c-rate rate-btn ${e.rating ? `r${e.rating}` : ''}`}
+      disabled={readOnly}
       aria-label={`${ex.name} 수행만족도 ${e.rating ? `${e.rating}점` : '미입력'}`}
       aria-expanded={open === 'rating'}
       onClick={() => setPanel(open === 'rating' ? null : { key: e.key, kind: 'rating' })}
@@ -551,10 +612,18 @@ export default function WorkoutLog({ date, onOpenList, onDeleted, isToday, busyR
             value={draft.splitName}
             placeholder="운동명"
             aria-label="운동명"
+            readOnly={readOnly}
             maxLength={40}
             onChange={(e) => change((d) => ({ ...d, splitName: e.target.value }))}
           />
-          <span className="muted small">{formatLogDate(date)}</span>
+          <span className="muted small">
+            {formatLogDate(date)}
+            {done && (
+              <span className="done-chip">
+                <Check size={11} aria-hidden="true" /> 작성 완료
+              </span>
+            )}
+          </span>
         </div>
         <span className={`save-state small ${saveState}`} aria-live="polite">
           {saveState === 'saved' && <Check size={14} aria-hidden="true" />}
@@ -579,7 +648,7 @@ export default function WorkoutLog({ date, onOpenList, onDeleted, isToday, busyR
         />
       )}
 
-      {missingFromRoutine.length > 0 && (
+      {missingFromRoutine.length > 0 && !readOnly && (
         <div className="routine-hint">
           <span className="muted small">
             루틴: {routineDay.splitName || '운동'} · {missingFromRoutine.length}종목{draft.entries.length ? ' 더' : ''}
@@ -643,7 +712,7 @@ export default function WorkoutLog({ date, onOpenList, onDeleted, isToday, busyR
                         className="entry-toggle"
                         aria-expanded={expanded}
                         onClick={() => toggleSets(e.key)}
-                        aria-label={`${ex.name} ${summary}${expanded ? ' · 접기' : ' · 세트 수정'}`}
+                        aria-label={`${ex.name} ${summary}${expanded ? ' · 접기' : readOnly ? ' · 세트 보기' : ' · 세트 수정'}`}
                       >
                         <span className="entry-name">
                           <ExerciseIcon icon={ex.icon} size={24} />
@@ -658,6 +727,7 @@ export default function WorkoutLog({ date, onOpenList, onDeleted, isToday, busyR
                       {rateButton(e, ex, open)}
                       <IconButton
                         icon={MoreHorizontal}
+                        disabled={readOnly}
                         label={`${ex.name} 더보기`}
                         size={18}
                         className="c-menu"
@@ -684,6 +754,7 @@ export default function WorkoutLog({ date, onOpenList, onDeleted, isToday, busyR
                             hint="무게"
                             value={r.weight}
                             onChange={(v) => setSet(e.key, i, { weight: v })}
+                            disabled={readOnly}
                             decimals={1}
                             max={LIMITS.weight}
                           />
@@ -697,10 +768,11 @@ export default function WorkoutLog({ date, onOpenList, onDeleted, isToday, busyR
                               hint="회"
                               value={r.reps}
                               onChange={(v) => setSet(e.key, i, { reps: v })}
+                              disabled={readOnly}
                               max={LIMITS.reps}
                             />
                           )}
-                          {locked || e.setRows.length < 2 ? (
+                          {locked || readOnly || e.setRows.length < 2 ? (
                             <span aria-hidden="true" />
                           ) : (
                             <IconButton icon={X} label={`${ex.name} ${i + 1}세트 삭제`} size={14} className="set-del" onClick={() => removeSet(e.key, i)} />
@@ -708,7 +780,7 @@ export default function WorkoutLog({ date, onOpenList, onDeleted, isToday, busyR
                         </div>
                       ))}
                     </div>
-                    {!locked && e.setRows.length < LIMITS.sets && (
+                    {!locked && !readOnly && e.setRows.length < LIMITS.sets && (
                       <button type="button" className="add-set" onClick={() => addSet(e.key)} aria-label={`${ex.name} 세트 추가`}>
                         <Plus size={14} aria-hidden="true" /> 세트 추가
                       </button>
@@ -722,7 +794,7 @@ export default function WorkoutLog({ date, onOpenList, onDeleted, isToday, busyR
                         </span>
                         {applied ? (
                           <span className="tiny">적용됨</span>
-                        ) : (
+                        ) : readOnly ? null : (
                           <button
                             type="button"
                             className="link-btn"
@@ -772,9 +844,11 @@ export default function WorkoutLog({ date, onOpenList, onDeleted, isToday, busyR
                   </div>
                 );
               })}
+              {!readOnly && (
               <button type="button" className="add-row" onClick={() => setPicker({ program: gid })}>
                 <Plus size={16} aria-hidden="true" /> {ext ? `${ext.name} 종목 추가` : '종목 추가'}
               </button>
+              )}
             </div>
           );
         })}
@@ -805,6 +879,7 @@ export default function WorkoutLog({ date, onOpenList, onDeleted, isToday, busyR
                 {rateButton(e, ex, open)}
                 <IconButton
                   icon={MoreHorizontal}
+                  disabled={readOnly}
                   label={`${ex.name} 더보기`}
                   size={18}
                   className="c-menu"
@@ -832,6 +907,7 @@ export default function WorkoutLog({ date, onOpenList, onDeleted, isToday, busyR
                             type="text"
                             inputMode={def.decimal ? 'decimal' : 'numeric'}
                             value={e.metrics?.[m] ?? ''}
+                            readOnly={readOnly}
                             aria-label={`${ex.name} ${def.label}`}
                             aria-invalid={low || undefined}
                             onFocus={(ev) => ev.target.select()}
@@ -858,9 +934,11 @@ export default function WorkoutLog({ date, onOpenList, onDeleted, isToday, busyR
             </div>
           );
         })}
-        <button type="button" className="add-row" onClick={() => setPicker({ mode: 'cardio' })}>
-          <Plus size={16} aria-hidden="true" /> 유산소 추가
-        </button>
+        {!readOnly && (
+          <button type="button" className="add-row" onClick={() => setPicker({ mode: 'cardio' })}>
+            <Plus size={16} aria-hidden="true" /> 유산소 추가
+          </button>
+        )}
       </section>
 
       <p className="muted tiny rating-legend">만족도: 1 실패 · 2 힘듦 · 3 적절 · 4 쉬움</p>
@@ -874,8 +952,40 @@ export default function WorkoutLog({ date, onOpenList, onDeleted, isToday, busyR
           placeholder="운동 후 아쉬웠던 점, 배운 점, 다음 목표를 자유롭게 적어보세요"
           onChange={(e) => change((d) => ({ ...d, memo: e.target.value }))}
           onBlur={() => timer.current && save()}
+          readOnly={readOnly}
         />
       </label>
+
+      {/* 작성 완료: only finished days count as workout days */}
+      <div className="log-finish" role="group" aria-label="운동일지 작성 완료">
+        {!done && (
+          <>
+            <Pill className="block pill-complete" icon={Check} onClick={finishDay} disabled={finishing || !hasExercises || future}>
+              {finishing ? '저장 중…' : '작성 완료'}
+            </Pill>
+            {future ? (
+              <p className="muted tiny">그날이 되면 완료할 수 있어요</p>
+            ) : (
+              !hasExercises && <p className="muted tiny">운동을 하나 이상 기록하면 완료할 수 있어요</p>
+            )}
+          </>
+        )}
+        {readOnly && (
+          <div className="finish-actions">
+            <Pill variant="black" icon={Pencil} onClick={() => setEditing(true)} disabled={finishing}>
+              수정
+            </Pill>
+            <Pill variant="black" icon={Undo2} onClick={undoFinish} disabled={finishing}>
+              되돌리기
+            </Pill>
+          </div>
+        )}
+        {done && editing && (
+          <Pill className="block pill-complete" icon={Check} onClick={finishDay} disabled={finishing}>
+            {finishing ? '저장 중…' : '완료'}
+          </Pill>
+        )}
+      </div>
 
       {onDeleted && saved && (
         <div className="log-delete">
@@ -906,7 +1016,7 @@ export default function WorkoutLog({ date, onOpenList, onDeleted, isToday, busyR
 }
 
 // `hint` shows in a soft color while the cell is empty
-function NumCell({ value, onChange, label, hint, decimals = 0, max }) {
+function NumCell({ value, onChange, label, hint, decimals = 0, max, disabled = false }) {
   return (
     <input
       className="c-num num-cell"
@@ -915,6 +1025,7 @@ function NumCell({ value, onChange, label, hint, decimals = 0, max }) {
       value={value}
       placeholder={hint}
       aria-label={label}
+      readOnly={disabled}
       onFocus={(e) => e.target.select()}
       onChange={(e) => onChange(cleanNumber(e.target.value, { decimals, max }))}
     />

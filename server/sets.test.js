@@ -8,6 +8,13 @@ import request from 'supertest';
 import { createApp } from './app.js';
 import { openDb } from './db.js';
 
+// Save a day and mark it 작성 완료 (only finished days count as workout days).
+const finish = async (agent, date, body) => {
+  const r = await agent.put(`/api/workouts/${date}`).send(body);
+  if (r.status !== 200) return r;
+  return agent.post(`/api/workouts/${date}/complete`);
+};
+
 let db;
 let app;
 const uploadDir = mkdtempSync(join(tmpdir(), 'fr-sets-'));
@@ -90,8 +97,10 @@ describe('sets with their own weight and reps', () => {
 
   test('volume and achievements use every set', async () => {
     const agent = await newUser();
-    await put(agent, '2026-11-18', [{ exercise: 'squat', unit: 'kg', setList: sets([100, 5]), rating: 3, program: null }]);
-    const r = await put(agent, '2026-11-20', [{ exercise: 'squat', unit: 'kg', setList: sets([80, 10], [110, 3]), rating: 3, program: null }]);
+    await finish(agent, '2026-11-18', { entries: [{ exercise: 'squat', unit: 'kg', setList: sets([100, 5]), rating: 3, program: null }] });
+    const r = await finish(agent, '2026-11-20', {
+      entries: [{ exercise: 'squat', unit: 'kg', setList: sets([80, 10], [110, 3]), rating: 3, program: null }],
+    });
     expect(r.body.achievements.map((a) => a.key)).toContain('pr:squat:110');
   });
 });
@@ -110,7 +119,7 @@ describe('migration to version 6', () => {
     `);
     v5.close();
     const db6 = openDb(file);
-    expect(db6.prepare('PRAGMA user_version').get().user_version).toBe(6);
+    expect(db6.prepare('PRAGMA user_version').get().user_version).toBe(7);
     const rows = db6.prepare('SELECT exercise, set_list FROM workout_entries ORDER BY id').all();
     expect(JSON.parse(rows[0].set_list)).toEqual(sets([100, 5], [100, 5], [100, 5]));
     expect(JSON.parse(rows[1].set_list)).toEqual([]);

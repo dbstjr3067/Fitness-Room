@@ -14,6 +14,13 @@ import { SAMPLE_USERNAMES } from './seed.js';
 import { loginLimiter, rateLimiter } from './limits.js';
 import { addDays, todayStr } from '../src/shared/date.js';
 
+// Save a day and mark it 작성 완료 (only finished days count as workout days).
+const finish = async (agent, date, body) => {
+  const r = await agent.put(`/api/workouts/${date}`).send(body);
+  if (r.status !== 200) return r;
+  return agent.post(`/api/workouts/${date}/complete`);
+};
+
 let db;
 let app;
 const uploadDir = mkdtempSync(join(tmpdir(), 'fr-hard-'));
@@ -446,7 +453,7 @@ describe('social', () => {
     await privAgent.post(`/api/users/${friend.id}/follow`);
     expect((await privAgent.get(`/api/users/${priv.id}`)).body.weeklyGoal).toBe(3);
 
-    await privAgent.put('/api/workouts/2026-11-07').send({ entries: [lift('bench_press')] });
+    await finish(privAgent, '2026-11-07', { entries: [lift('bench_press')] });
     const ach = db.prepare('SELECT id FROM achievements WHERE user_id = ?').get(priv.id);
     const shared = await privAgent.post(`/api/achievements/${ach.id}/share`);
     expect(shared.body.followers).toBe(1);
@@ -545,7 +552,7 @@ describe('database', () => {
     v4.close();
 
     const v5 = openDb(file);
-    expect(v5.prepare('PRAGMA user_version').get().user_version).toBe(6);
+    expect(v5.prepare('PRAGMA user_version').get().user_version).toBe(7);
     const n = (sql) => v5.prepare(`SELECT COUNT(*) AS n FROM ${sql}`).get().n;
     expect(n('routines')).toBe(1);
     expect(n('routine_days')).toBe(1);
@@ -565,6 +572,6 @@ describe('database', () => {
     const file = join(mkdtempSync(join(tmpdir(), 'fr-raw-')), 'app.db');
     openDb(file).close();
     const raw = new DatabaseSync(file);
-    expect(raw.prepare('PRAGMA user_version').get().user_version).toBe(6);
+    expect(raw.prepare('PRAGMA user_version').get().user_version).toBe(7);
   });
 });

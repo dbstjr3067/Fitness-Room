@@ -73,7 +73,10 @@ export function LogListScreen() {
                 <Card onClick={() => nav.push('log', { date: w.date })} className="log-item" label={`${formatLogDate(w.date)} ${w.splitName || '운동'} 열기`}>
                   <div className="grow">
                     <h3>{w.splitName || '운동'}</h3>
-                    <p className="muted small">{formatLogDate(w.date)}</p>
+                    <p className="muted small">
+                      {formatLogDate(w.date)}
+                      {!w.completed && <span className="draft-chip">작성 중</span>}
+                    </p>
                     <ul className="chip-list tight">
                       {groups.map((g) => (
                         <li key={g} className="chip">{g}</li>

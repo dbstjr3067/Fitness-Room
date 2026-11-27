@@ -13,7 +13,8 @@ export function useStatus() {
       error: status.error,
       ready: Boolean(status.data),
       today,
-      workouts: data.workouts,
+      // only days marked 작성 완료 count as workout days
+      workouts: (data.workouts || []).filter((w) => w.completed),
       routine: data.routine,
       // the active routine counts from the day it was started (null: whole month)
       routineSince: data.routineSince ?? null,
