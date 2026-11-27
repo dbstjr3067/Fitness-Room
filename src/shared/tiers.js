@@ -1,6 +1,7 @@
 // 티어: percentile against the frozen strength standards (tierData.js), shown as LoL-style tiers.
 import { STANDARDS, STANDARD_PERCENTILES } from './tierData.js';
 import { toKg, round1 } from './stats.js';
+import { entrySets } from './sets.js';
 
 // Lifts that have a tier. `exercise` = which logged exercise feeds the automatic update.
 export const TIER_LIFTS = [
@@ -193,19 +194,22 @@ export function liftValueFromEntries(liftId, entries, bodyweight) {
   let best = null;
   for (const e of entries) {
     if (e.exercise !== lift.exercise || !(e.rating >= 2)) continue;
-    const kg = toKg(e.weight, e.unit);
-    const repsOk = e.reps >= 1 && e.reps <= MAX_REPS_FOR_E1RM;
-    let v = null;
-    if (lift.unit === 'reps') {
-      if (kg === 0 && e.reps > 0) v = e.reps;
-    } else if (lift.unit === 'kg_added') {
-      if (kg !== 0 && repsOk && validBodyweight(bodyweight) && bodyweight + kg > 0) {
-        v = estimate1RM(bodyweight + kg, e.reps) - bodyweight;
+    // every set counts on its own (a heavy triple can beat the top set's estimate)
+    for (const s of entrySets(e)) {
+      const kg = toKg(s.weight, e.unit);
+      const repsOk = s.reps >= 1 && s.reps <= MAX_REPS_FOR_E1RM;
+      let v = null;
+      if (lift.unit === 'reps') {
+        if (kg === 0 && s.reps > 0) v = s.reps;
+      } else if (lift.unit === 'kg_added') {
+        if (kg !== 0 && repsOk && validBodyweight(bodyweight) && bodyweight + kg > 0) {
+          v = estimate1RM(bodyweight + kg, s.reps) - bodyweight;
+        }
+      } else if (kg > 0 && repsOk) {
+        v = estimate1RM(kg, s.reps);
       }
-    } else if (kg > 0 && repsOk) {
-      v = estimate1RM(kg, e.reps);
+      if (v !== null && (best === null || v > best)) best = v;
     }
-    if (v !== null && (best === null || v > best)) best = v;
   }
   return best === null ? null : round1(best);
 }

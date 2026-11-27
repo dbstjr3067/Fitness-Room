@@ -7,6 +7,7 @@ import { useApp } from '../../state/AppContext.jsx';
 import { cardioMetricsOf, getExercise } from '../../shared/exercises.js';
 import { formatMetrics } from '../../shared/cardio.js';
 import { RECOMMENDED_IDS, isEnabled } from '../../shared/extensions.js';
+import { programPlan } from '../../shared/programs.js';
 import { addDays, WEEKDAY_LABELS, weekday } from '../../shared/date.js';
 import {
   bodyweightSummary,
@@ -16,7 +17,6 @@ import {
   monthlyProgress,
   performedExercises,
   routineDay,
-  routineExerciseIds,
   weekStreak,
   weeklyCardio,
 } from '../../shared/stats.js';
@@ -245,7 +245,27 @@ function RoutineCard() {
               {day ? (
                 <>
                   <p className="strong">{day.splitName || '운동'}</p>
-                  <p className="muted small">{routineExerciseIds(day).map((e) => getExercise(e).name).join(', ')}</p>
+                  <p className="muted small">
+                    {day.exercises
+                      .filter((x) => !(x.program && isEnabled(s.extensions, x.program)))
+                      .map((x) => getExercise(x.exercise).name)
+                      .join(', ')}
+                  </p>
+                  {/* 5x5 / GVT / HST: the sets × reps and weight are worked out before the day */}
+                  {day.exercises
+                    .filter((x) => x.program && isEnabled(s.extensions, x.program))
+                    .map((x) => {
+                      const plan = programPlan(s.workouts, x.exercise, x.program, { date, unit: s.unit });
+                      return (
+                        <p key={`${x.exercise}${x.program}`} className="small plan-line">
+                          {getExercise(x.exercise).name}{' '}
+                          <strong>
+                            {plan.sets}×{plan.reps}
+                            {plan.kg !== null ? ` ${s.fmtW(plan.kg)}` : ''}
+                          </strong>
+                        </p>
+                      );
+                    })}
                 </>
               ) : (
                 <p className="muted small">{Object.keys(s.routine).length ? '휴식일' : '루틴 없음'}</p>

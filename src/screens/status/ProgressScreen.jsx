@@ -3,6 +3,8 @@ import { Card, Empty, Ring, ScreenHeader, SectionTitle } from '../../components/
 import ExerciseIcon from '../../components/ExerciseIcon.jsx';
 import { cardioMetricsOf, getExercise, isCardio } from '../../shared/exercises.js';
 import { formatMetrics } from '../../shared/cardio.js';
+import { setsText } from '../../shared/sets.js';
+import { fromKg, round1, toKg } from '../../shared/stats.js';
 import { WEEKDAY_LABELS, weekday } from '../../shared/date.js';
 import { monthCalendar, monthlyProgress, todayProgress, weeklyProgress } from '../../shared/stats.js';
 import { useStatus } from './useStatus.js';
@@ -120,7 +122,7 @@ function TodaySection({ s }) {
                   <ExerciseIcon icon={getExercise(e.exercise).icon} size={22} />
                   <span className="grow">{getExercise(e.exercise).name}</span>
                   <span className="muted">
-                    {isCardio(e.exercise) ? formatMetrics(cardioMetricsOf(e.exercise), e.metrics) || '유산소' : `${e.weight}${e.unit} · ${e.sets}×${e.reps}`}
+                    {isCardio(e.exercise) ? formatMetrics(cardioMetricsOf(e.exercise), e.metrics) || '유산소' : setsText(e, { unit: s.unit, toUnit: (w, u) => round1(fromKg(toKg(w, u), s.unit)) })}
                   </span>
                 </li>
               ))}

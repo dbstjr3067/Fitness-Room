@@ -1,22 +1,23 @@
 // 운동일지: one day's log, edited in place and auto-saved.
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { ArrowUp, ArrowDown, Check, List, MoreHorizontal, Plus, RotateCw, Trash2, Download } from 'lucide-react';
+import { ArrowUp, ArrowDown, Check, List, Lock, MoreHorizontal, Plus, RotateCw, Trash2, Download, X } from 'lucide-react';
 import { api } from '../../api.js';
 import { IconButton, Pill } from '../../components/ui.jsx';
 import ExerciseIcon from '../../components/ExerciseIcon.jsx';
 import { useApp } from '../../state/AppContext.jsx';
 import { clearPending, loadPending, savePending } from '../../state/pendingDrafts.js';
-import { formatLogDate, weekday } from '../../shared/date.js';
+import { formatLogDate, todayStr, weekday } from '../../shared/date.js';
 import { canUseInProgram, cardioMetricsOf, getExercise, isCardio } from '../../shared/exercises.js';
 import { CARDIO_METRICS, cleanMetricValue, formatMetrics } from '../../shared/cardio.js';
 import { enabledPrograms, getExtension, isEnabled } from '../../shared/extensions.js';
-import { RATINGS, programDefaults, programSessionsThisWeek, suggestNext } from '../../shared/programs.js';
+import { RATINGS, programDefaults, programPlan, programSessionsThisWeek, suggestNext } from '../../shared/programs.js';
+import { MAX_SETS, entrySets } from '../../shared/sets.js';
 import { fromKg, round1, toKg, weeklyCardio } from '../../shared/stats.js';
 import ExercisePicker from './ExercisePicker.jsx';
 
 const SAVE_DELAY_MS = 700;
 // Largest values the log saves; typing more shows the limit, so the screen matches what is saved.
-const LIMITS = { weight: 1000, sets: 50, reps: 200 };
+const LIMITS = { weight: 1000, sets: MAX_SETS, reps: 200 };
 let uid = 0;
 const nextKey = () => `e${++uid}`;
 
@@ -48,36 +49,47 @@ function showWeight(stored, unit) {
   return stored.unit === unit ? String(stored.weight) : String(round1(fromKg(toKg(stored.weight, stored.unit), unit)));
 }
 
+/** One editable set: weight (shown in `unit`) and reps as strings; `stored` remembers the saved value. */
+function setRow(weight, weightUnit, reps, unit, { saved = true } = {}) {
+  const w = weight === '' || weight === null || weight === undefined ? null : Number(weight);
+  const r = reps === '' || reps === null || reps === undefined ? '' : String(reps);
+  if (w === null || !Number.isFinite(w)) return { key: nextKey(), weight: '', reps: r, stored: null };
+  const stored = { weight: w, unit: weightUnit || 'kg' };
+  const shown = showWeight(stored, unit);
+  return { key: nextKey(), weight: shown, reps: r, stored: saved ? { ...stored, shown } : null };
+}
+
 /** A saved entry as an editable row; weights are shown in the current `unit`. */
 function toDraftEntry(e, unit) {
-  const row = {
-    key: nextKey(),
-    exercise: e.exercise,
-    unit,
-    sets: String(e.sets ?? ''),
-    reps: String(e.reps ?? ''),
-    rating: e.rating ?? null,
-    program: e.program || null,
-  };
-  if (isCardio(e.exercise)) return { ...row, weight: '', metrics: draftMetrics(e.exercise, e.metrics) };
-  if (hasMetrics(e)) return { ...row, weight: '', program: null, rawMetrics: e.metrics };
-  if (e.weight === undefined || e.weight === null || e.weight === '') return { ...row, weight: '', stored: null };
-  const stored = { weight: Number(e.weight), unit: e.unit || 'kg' };
-  const shown = showWeight(stored, unit);
-  return { ...row, weight: shown, stored: { ...stored, shown } };
+  const row = { key: nextKey(), exercise: e.exercise, unit, rating: e.rating ?? null, program: e.program || null };
+  if (isCardio(e.exercise)) return { ...row, metrics: draftMetrics(e.exercise, e.metrics) };
+  if (hasMetrics(e)) return { ...row, program: null, rawMetrics: e.metrics };
+  // older drafts kept in the browser used one weight × sets × reps
+  const list = Array.isArray(e.setRows) ? e.setRows : entrySets(e);
+  const setRows = Array.isArray(e.setRows)
+    ? e.setRows.map((s) => ({ ...s, key: nextKey() }))
+    : list.map((s) => setRow(s.weight, e.unit || 'kg', s.reps, unit));
+  return { ...row, setRows };
+}
+
+// A set shown in another unit, converted from the saved value when untouched (no drift).
+function convertSet(s, from, unit) {
+  if (s.stored && s.weight === s.stored.shown) {
+    const shown = showWeight(s.stored, unit);
+    return { ...s, weight: shown, stored: { ...s.stored, shown } };
+  }
+  const n = Number(s.weight);
+  if (s.weight === '' || !Number.isFinite(n)) return s;
+  return { ...s, weight: String(round1(fromKg(toKg(n, from), unit))) };
 }
 
 // The same row shown in another unit (after the 단위 setting changes).
 function convertEntry(e, unit) {
   if (isCardioRow(e) || e.unit === unit) return e;
-  if (e.stored && e.weight === e.stored.shown) {
-    const shown = showWeight(e.stored, unit);
-    return { ...e, unit, weight: shown, stored: { ...e.stored, shown } };
-  }
-  const n = Number(e.weight);
-  if (e.weight === '' || !Number.isFinite(n)) return { ...e, unit };
-  return { ...e, unit, weight: String(round1(fromKg(toKg(n, e.unit), unit))) };
+  return { ...e, unit, setRows: (e.setRows || []).map((s) => convertSet(s, e.unit, unit)) };
 }
+
+const untouched = (s) => Boolean(s.stored) && s.weight === s.stored.shown;
 
 function toPayload(draft) {
   const n = (v, int) => {
@@ -101,20 +113,66 @@ function toPayload(draft) {
         }
         return { exercise: e.exercise, weight: 0, unit: e.unit, sets: 0, reps: 0, rating: e.rating, program: null, metrics };
       }
-      // an untouched stored weight goes back exactly as it was (no unit round trip)
-      const keep = e.stored && e.weight === e.stored.shown;
+      // untouched saved weights go back exactly as they were (no unit round trip)
+      const rows = (e.setRows || []).slice(0, LIMITS.sets);
+      const keepUnit = rows.length > 0 && rows.every((s) => untouched(s) && s.stored.unit === rows[0].stored.unit) ? rows[0].stored.unit : null;
+      const unit = keepUnit || e.unit;
+      const setList = rows.map((s) => ({
+        weight: untouched(s)
+          ? s.stored.unit === unit
+            ? s.stored.weight
+            : round1(fromKg(toKg(s.stored.weight, s.stored.unit), unit))
+          : Math.min(LIMITS.weight, n(s.weight)),
+        reps: Math.min(LIMITS.reps, n(s.reps, true)),
+      }));
       return {
         exercise: e.exercise,
-        weight: keep ? e.stored.weight : Math.min(LIMITS.weight, n(e.weight)),
-        unit: keep ? e.stored.unit : e.unit,
-        sets: Math.min(LIMITS.sets, n(e.sets, true)),
-        reps: Math.min(LIMITS.reps, n(e.reps, true)),
+        unit,
+        setList,
         rating: e.rating,
         // 5x5 등 묶음은 프리웨이트·머신만
         program: e.program && canUseInProgram(e.exercise) ? e.program : null,
       };
     }),
   };
+}
+
+// The last time this exercise was logged before `date` (its first entry that day).
+function previousEntry(others, exercise, date) {
+  for (let i = others.length - 1; i >= 0; i--) {
+    const w = others[i];
+    if (w.date >= date) continue;
+    const e = w.entries.find((x) => x.exercise === exercise && !hasMetrics(x));
+    if (e) return e;
+  }
+  return null;
+}
+
+/**
+ * A 5x5 / GVT / HST row: the program's fixed sets × reps, every set at the weight the progression rule
+ * worked out ahead of the day (or the last weight / empty without history).
+ */
+function programEntry(exercise, program, { others, date, unit }) {
+  const plan = programPlan(others, exercise, program, { date, unit });
+  const last = previousEntry(others, exercise, date);
+  const kg = plan.kg ?? (last ? toKg(Math.max(...entrySets(last).map((s) => s.weight), 0), last.unit) : null);
+  const weight = kg === null ? '' : round1(fromKg(kg, unit));
+  return {
+    key: nextKey(),
+    exercise,
+    program,
+    unit,
+    rating: null,
+    setRows: Array.from({ length: plan.sets }, () => setRow(weight, unit, plan.reps, unit, { saved: false })),
+  };
+}
+
+// The program's sets × reps for a row moved into a program, at its heaviest current weight.
+function toProgramRows(program, exercise, rows, { others, date, unit }) {
+  const d = programDefaults(program, exercise, { workouts: others, date });
+  if (!d) return rows;
+  const top = Math.max(0, ...rows.map((s) => Number(s.weight) || 0));
+  return Array.from({ length: d.sets }, () => setRow(top || '', unit, d.reps, unit, { saved: false }));
 }
 
 // What a saved day looks like, to tell a real change from a reload of the same data.
@@ -137,17 +195,27 @@ export default function WorkoutLog({ date, onOpenList, onDeleted, isToday, busyR
   const others = useMemo(() => workouts.filter((w) => w.date !== date), [workouts, date]);
   const programs = enabledPrograms(settings.extensions);
 
+  // Today and later: the routine's 5x5 / GVT / HST exercises are already filled in with their planned weights
+  // (only saved once something is edited, so a skipped day leaves no log).
+  const plannedPrograms = () =>
+    date >= todayStr() && routineDay
+      ? routineDay.exercises
+          .filter((x) => x.program && programs.some((p) => p.id === x.program) && canUseInProgram(x.exercise))
+          .map((x) => programEntry(x.exercise, x.program, { others, date, unit }))
+      : [];
   const fromSaved = (w) => ({
     splitName: w?.splitName || routineDay?.splitName || '',
     memo: w?.memo || '',
-    entries: (w?.entries || []).map((e) => toDraftEntry(e, unit)),
+    entries: w ? (w.entries || []).map((e) => toDraftEntry(e, unit)) : plannedPrograms(),
   });
 
   // An unsaved draft from before (failed save, session expiry, reload) wins over the server copy.
   const [initial] = useState(() => {
     const p = loadPending(userId, date);
     if (!p) return { draft: fromSaved(saved), pending: false };
-    const entries = (p.entries || []).map((e) => convertEntry({ ...e, key: nextKey() }, unit));
+    // drafts kept by the previous version (one weight × sets × reps) are turned into set rows first
+    const upgrade = (e) => (isCardioRow(e) || Array.isArray(e.setRows) ? e : toDraftEntry({ ...e, weight: Number(e.weight) || 0, sets: Number(e.sets) || 0, reps: Number(e.reps) || 0 }, e.unit || unit));
+    const entries = (p.entries || []).map((e) => convertEntry({ ...upgrade(e), key: nextKey() }, unit));
     return { draft: { splitName: p.splitName || '', memo: p.memo || '', entries }, pending: true };
   });
   const [draft, setDraft] = useState(initial.draft);
@@ -299,32 +367,48 @@ export default function WorkoutLog({ date, onOpenList, onDeleted, isToday, busyR
       return toDraftEntry({ exercise, unit, weight: 0, sets: 0, reps: 0, rating: null, program: null, metrics: lastEntry?.metrics }, unit);
     }
     if (program && !canUseInProgram(exercise)) program = null;
-    const s = suggestionFor(exercise, program);
-    const last = suggestNext(others, exercise, { date, unit })?.kg;
-    const kg = s?.kg ?? last ?? 0;
-    const defaults = programDefaults(program, exercise, { workouts: others, date });
-    const lastSession = [...others].reverse().find((w) => w.entries.some((e) => e.exercise === exercise));
-    const lastEntry = lastSession?.entries.find((e) => e.exercise === exercise);
-    return {
-      key: nextKey(),
-      exercise,
-      program,
-      unit,
-      weight: String(round1(fromKg(kg, unit))),
-      stored: null,
-      sets: String(defaults?.sets ?? lastEntry?.sets ?? 3),
-      reps: String(defaults?.reps ?? lastEntry?.reps ?? 10),
-      rating: null,
-    };
+    if (program) return programEntry(exercise, program, { others, date, unit });
+    // the same sets as last time (or 3 × 10 at the suggested weight), all editable
+    const last = previousEntry(others, exercise, date);
+    const s = suggestionFor(exercise, null);
+    const setRows = last
+      ? entrySets(last).map((x) => setRow(x.weight, last.unit, x.reps, unit, { saved: false }))
+      : Array.from({ length: 3 }, () => setRow(s ? round1(fromKg(s.kg, unit)) : '', unit, 10, unit, { saved: false }));
+    return { key: nextKey(), exercise, program: null, unit, rating: null, setRows: setRows.length ? setRows : [setRow('', unit, 10, unit)] };
   };
+
+  // ---- sets ----
+  const setSet = (key, i, patch) =>
+    change((d) => ({
+      ...d,
+      entries: d.entries.map((e) => (e.key === key ? { ...e, setRows: e.setRows.map((s, j) => (j === i ? { ...s, ...patch } : s)) } : e)),
+    }));
+  // a new set repeats the one above it
+  const addSet = (key) =>
+    change((d) => ({
+      ...d,
+      entries: d.entries.map((e) => {
+        if (e.key !== key || e.setRows.length >= LIMITS.sets) return e;
+        const lastRow = e.setRows.at(-1);
+        return { ...e, setRows: [...e.setRows, { key: nextKey(), weight: lastRow?.weight ?? '', reps: lastRow?.reps ?? '', stored: null }] };
+      }),
+    }));
+  const removeSet = (key, i) =>
+    change((d) => ({
+      ...d,
+      entries: d.entries.map((e) => (e.key === key && e.setRows.length > 1 ? { ...e, setRows: e.setRows.filter((_, j) => j !== i) } : e)),
+    }));
 
   const addExercise = (exercise, program) => {
     if (picker?.replaceKey) {
       const cur = draft.entries.find((e) => e.key === picker.replaceKey);
+      const program = cur?.program && canUseInProgram(exercise) ? cur.program : null;
       setEntry(picker.replaceKey, {
         exercise,
         ...(isCardio(exercise) ? { metrics: draftMetrics(exercise, cur?.rawMetrics || cur?.metrics), rawMetrics: undefined } : {}),
-        ...(cur?.program && !canUseInProgram(exercise) ? { program: null } : {}),
+        ...(cur?.program && !program ? { program: null } : {}),
+        // a program row takes the new exercise's fixed sets × reps (e.g. deadlift 1×5)
+        ...(program ? { setRows: toProgramRows(program, exercise, cur.setRows || [], { others, date, unit }) } : {}),
       });
     } else {
       change((d) => ({ ...d, entries: [...d.entries, newEntry(exercise, program)] }));
@@ -332,11 +416,15 @@ export default function WorkoutLog({ date, onOpenList, onDeleted, isToday, busyR
     setPicker(null);
   };
 
+  // Adds the routine's exercises that aren't in the log yet (program ones may already be filled in).
+  const missingFromRoutine = routineDay
+    ? routineDay.exercises.filter((x) => !draft.entries.some((e) => e.exercise === x.exercise && (e.program || null) === (x.program || null)))
+    : [];
   const loadRoutine = () => {
     change((d) => ({
       ...d,
       splitName: d.splitName || routineDay.splitName,
-      entries: routineDay.exercises.map((e) => newEntry(e.exercise, e.program || null)),
+      entries: [...d.entries, ...missingFromRoutine.map((e) => newEntry(e.exercise, e.program || null))],
     }));
   };
 
@@ -480,24 +568,18 @@ export default function WorkoutLog({ date, onOpenList, onDeleted, isToday, busyR
         />
       )}
 
-      {!draft.entries.length && routineDay && (
+      {missingFromRoutine.length > 0 && (
         <div className="routine-hint">
           <span className="muted small">
-            루틴: {routineDay.splitName || '운동'} · {routineDay.exercises.length}종목
+            루틴: {routineDay.splitName || '운동'} · {missingFromRoutine.length}종목{draft.entries.length ? ' 더' : ''}
           </span>
-          <Pill icon={Download} onClick={loadRoutine} className="small-pill">루틴 불러오기</Pill>
+          <Pill icon={Download} onClick={loadRoutine} className="small-pill">
+            {draft.entries.length ? '나머지 불러오기' : '루틴 불러오기'}
+          </Pill>
         </div>
       )}
 
-      <div className="log-table" role="table" aria-label="운동 종목">
-        <div className="log-row log-row-head" role="row">
-          <span role="columnheader" className="c-name">종목</span>
-          <span role="columnheader" className="c-num">무게({settings.unit})</span>
-          <span role="columnheader" className="c-num">세트</span>
-          <span role="columnheader" className="c-num">회</span>
-          <span role="columnheader" className="c-rate">만족</span>
-          <span className="c-menu" />
-        </div>
+      <div className="log-table">
 
         {groupIds.map((gid) => {
           const ext = gid ? getExtension(gid) : null;
@@ -509,7 +591,7 @@ export default function WorkoutLog({ date, onOpenList, onDeleted, isToday, busyR
               key={gid || 'base'}
               className={`log-group ${ext ? 'is-program' : ''}`}
               style={ext ? { '--ext-color': ext.color } : undefined}
-              role="rowgroup"
+              role="group"
               aria-label={ext ? ext.name : '일반'}
             >
               {showHeader && (
@@ -522,39 +604,39 @@ export default function WorkoutLog({ date, onOpenList, onDeleted, isToday, busyR
                   )}
                 </div>
               )}
-              {ext && (
-                // column labels repeated at the top of each 5x5 / GVT / HST group
-                <div className="log-row log-row-head group-cols" aria-hidden="true">
-                  <span className="c-name">종목</span>
-                  <span className="c-num">무게({settings.unit})</span>
-                  <span className="c-num">세트</span>
-                  <span className="c-num">회</span>
-                  <span className="c-rate">만족</span>
-                  <span className="c-menu" />
-                </div>
-              )}
               {rows.map((e) => {
                 const ex = getExercise(e.exercise);
                 const s = suggestionFor(e.exercise, e.program);
                 const sWeight = s ? round1(fromKg(s.kg, e.unit)) : null;
                 const showHint = s && s.kind !== 'keep';
-                const applied = Number(e.weight) === sWeight;
+                const applied = e.setRows.every((r) => Number(r.weight) === sWeight);
                 const open = panel?.key === e.key ? panel.kind : null;
+                // 5x5 / GVT / HST: sets and reps are the program's; only the weights can change
+                const locked = Boolean(e.program);
+                const prev = previousEntry(others, e.exercise, date);
+                const prevSets = prev ? entrySets(prev) : [];
+                const prevText = (i) => {
+                  const p = prevSets[i];
+                  return p ? `${round1(fromKg(toKg(p.weight, prev.unit), e.unit))}×${p.reps}` : '–';
+                };
                 return (
-                  <div key={e.key} className="log-entry">
-                    <div className="log-row" role="row">
+                  <div key={e.key} className="log-entry set-entry">
+                    <div className="entry-head">
                       <button
                         type="button"
-                        className="c-name entry-name"
+                        className="entry-name"
                         onClick={() => setPicker({ program: e.program, replaceKey: e.key })}
                         aria-label={`${ex.name} 종목 바꾸기`}
                       >
                         <ExerciseIcon icon={ex.icon} size={24} />
                         <span>{ex.name}</span>
                       </button>
-                      <NumCell label={`${ex.name} 무게`} hint="무게" value={e.weight} onChange={(v) => setEntry(e.key, { weight: v })} decimals={1} max={LIMITS.weight} />
-                      <NumCell label={`${ex.name} 세트`} hint="세트" value={e.sets} onChange={(v) => setEntry(e.key, { sets: v })} max={LIMITS.sets} />
-                      <NumCell label={`${ex.name} 반복 횟수`} hint="회" value={e.reps} onChange={(v) => setEntry(e.key, { reps: v })} max={LIMITS.reps} />
+                      {locked && (
+                        <span className="fixed-badge" title="프로그램이 정한 세트 수와 횟수">
+                          <Lock size={11} aria-hidden="true" />
+                          {e.setRows.length}×{e.setRows[0]?.reps}
+                        </span>
+                      )}
                       {rateButton(e, ex, open)}
                       <IconButton
                         icon={MoreHorizontal}
@@ -565,17 +647,67 @@ export default function WorkoutLog({ date, onOpenList, onDeleted, isToday, busyR
                         onClick={() => setPanel(open === 'menu' ? null : { key: e.key, kind: 'menu' })}
                       />
                     </div>
+                    <div className="set-table" role="table" aria-label={`${ex.name} 세트`}>
+                      <div className="set-row set-head" role="row">
+                        <span role="columnheader">세트</span>
+                        <span role="columnheader">이전</span>
+                        <span role="columnheader">{e.unit}</span>
+                        <span role="columnheader">회</span>
+                        <span aria-hidden="true" />
+                      </div>
+                      {e.setRows.map((r, i) => (
+                        <div key={r.key} className="set-row" role="row">
+                          <span className="set-no">{i + 1}</span>
+                          <span className="set-prev">{prevText(i)}</span>
+                          <NumCell
+                            label={`${ex.name} ${i + 1}세트 무게`}
+                            hint="무게"
+                            value={r.weight}
+                            onChange={(v) => setSet(e.key, i, { weight: v })}
+                            decimals={1}
+                            max={LIMITS.weight}
+                          />
+                          {locked ? (
+                            <span className="set-fixed" aria-label={`${ex.name} ${i + 1}세트 ${r.reps}회 (고정)`}>
+                              {r.reps}
+                            </span>
+                          ) : (
+                            <NumCell
+                              label={`${ex.name} ${i + 1}세트 횟수`}
+                              hint="회"
+                              value={r.reps}
+                              onChange={(v) => setSet(e.key, i, { reps: v })}
+                              max={LIMITS.reps}
+                            />
+                          )}
+                          {locked || e.setRows.length < 2 ? (
+                            <span aria-hidden="true" />
+                          ) : (
+                            <IconButton icon={X} label={`${ex.name} ${i + 1}세트 삭제`} size={14} className="set-del" onClick={() => removeSet(e.key, i)} />
+                          )}
+                        </div>
+                      ))}
+                    </div>
+                    {!locked && e.setRows.length < LIMITS.sets && (
+                      <button type="button" className="add-set" onClick={() => addSet(e.key)} aria-label={`${ex.name} 세트 추가`}>
+                        <Plus size={14} aria-hidden="true" /> 세트 추가
+                      </button>
+                    )}
                     {showHint && (
                       <div className={`hint hint-${s.kind}`}>
                         {s.kind === 'increase' ? <ArrowUp size={14} aria-hidden="true" /> : <ArrowDown size={14} aria-hidden="true" />}
                         <span className="grow">
-                          {s.kind === 'increase' ? '증량 제안' : '디로드 제안'} {sWeight}
+                          {locked ? '자동 설정' : s.kind === 'increase' ? '증량 제안' : '디로드 제안'} {sWeight}
                           {e.unit} · {s.reason}
                         </span>
                         {applied ? (
                           <span className="tiny">적용됨</span>
                         ) : (
-                          <button type="button" className="link-btn" onClick={() => setEntry(e.key, { weight: String(sWeight) })}>
+                          <button
+                            type="button"
+                            className="link-btn"
+                            onClick={() => setEntry(e.key, { setRows: e.setRows.map((r) => ({ ...r, weight: String(sWeight) })) })}
+                          >
                             적용
                           </button>
                         )}
@@ -594,8 +726,8 @@ export default function WorkoutLog({ date, onOpenList, onDeleted, isToday, busyR
                                 type="button"
                                 className="rate-choice"
                                 onClick={() => {
-                                  const d = programDefaults(p, e.exercise, { workouts: others, date });
-                                  setEntry(e.key, { program: p, ...(d ? { sets: String(d.sets), reps: String(d.reps) } : {}) });
+                                  // into a program: its fixed sets × reps; out of it: the sets stay, now editable
+                                  setEntry(e.key, { program: p, ...(p ? { setRows: toProgramRows(p, e.exercise, e.setRows, { others, date, unit }) } : {}) });
                                   setPanel(null);
                                 }}
                               >

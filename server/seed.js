@@ -9,13 +9,13 @@ import { entryRow } from './routes/workouts.js';
 function insertWorkouts(db, userId, workouts) {
   const insW = db.prepare('INSERT INTO workouts (user_id, date, split_name, memo) VALUES (?, ?, ?, ?)');
   const insE = db.prepare(
-    'INSERT INTO workout_entries (workout_id, exercise, weight, unit, sets, reps, rating, program, position, metrics) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
+    'INSERT INTO workout_entries (workout_id, exercise, weight, unit, sets, reps, rating, program, position, metrics, set_list) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
   );
   for (const w of workouts) {
     const { lastInsertRowid } = insW.run(userId, w.date, w.splitName, w.memo);
     w.entries.forEach((e, i) => {
       const row = entryRow(e);
-      insE.run(lastInsertRowid, e.exercise, row.weight, row.unit, row.sets, row.reps, e.rating ?? null, row.program, i, row.metrics);
+      insE.run(lastInsertRowid, e.exercise, row.weight, row.unit, row.sets, row.reps, e.rating ?? null, row.program, i, row.metrics, row.setList);
     });
   }
 }

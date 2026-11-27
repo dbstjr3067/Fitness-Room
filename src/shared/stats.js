@@ -11,6 +11,7 @@ import {
   weekday,
 } from './date.js';
 import { isCardio } from './exercises.js';
+import { entrySets, setsVolumeKg } from './sets.js';
 import { CARDIO_METRICS } from './cardio.js';
 
 const LB_TO_KG = 0.45359237;
@@ -114,9 +115,9 @@ export function monthCalendar(workouts, { today, routine, useRoutine }) {
   return { lead, cells };
 }
 
-// Lifted volume in kg. Assisted (negative) weights count as 0, not as negative volume.
+// Lifted volume in kg: Σ weight × reps over the entry's sets. Assisted (negative) weights count as 0.
 export function volume(entry) {
-  return Math.max(0, toKg(entry.weight, entry.unit)) * entry.sets * entry.reps;
+  return setsVolumeKg(entry);
 }
 
 // 오늘의 진행도
@@ -132,7 +133,7 @@ export function todayProgress(workouts, { today, routine, useRoutine }) {
     done: entries.length > 0,
     splitName: todays[0]?.splitName || planned?.splitName || null,
     entries,
-    totalSets: entries.reduce((s, e) => s + e.sets, 0),
+    totalSets: entries.reduce((s, e) => s + entrySets(e).length, 0),
     totalVolume: Math.round(entries.reduce((s, e) => s + volume(e), 0)),
     plannedExercises,
     memo: todays.map((w) => w.memo).filter(Boolean).join('\n'),

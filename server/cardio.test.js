@@ -67,7 +67,7 @@ describe('유산소 in the workout log', () => {
     expect(err.status).toBe(400);
     expect(err.body.error).toMatch(/유산소와 맨몸운동/);
     expect((await put([lift('pull_up', 0, { program: 'hst' })])).status).toBe(400);
-    expect((await put([lift('leg_press', 140, { program: 'hst' })])).status).toBe(200);
+    expect((await put([lift('leg_press', 140, { program: 'hst', sets: 2, reps: 15 })])).status).toBe(200);
 
     const routine = await agent.post('/api/routines').send({ name: '테스트', days: { 1: { exercises: [{ exercise: 'dips', program: 'gvt' }] } } });
     expect(routine.status).toBe(400);
@@ -128,7 +128,7 @@ describe('migration to version 4', () => {
     v3.close();
 
     const db4 = openDb(file);
-    expect(db4.prepare('PRAGMA user_version').get().user_version).toBe(5);
+    expect(db4.prepare('PRAGMA user_version').get().user_version).toBe(6);
     const programs = Object.fromEntries(db4.prepare('SELECT exercise, program FROM workout_entries').all().map((r) => [r.exercise, r.program]));
     expect(programs).toEqual({ squat: 'stronglifts5x5', dips: null, c1: null, c2: 'hst' });
     expect(JSON.parse(db4.prepare('SELECT exercises FROM routine_days').get().exercises)).toEqual([

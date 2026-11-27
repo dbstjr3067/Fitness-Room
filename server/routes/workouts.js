@@ -4,6 +4,8 @@ import { transaction } from '../db.js';
 import { PROGRAM_IDS } from '../../src/shared/extensions.js';
 import { EXERCISES, canUseInProgram, cardioMetricsOf, isCardio } from '../../src/shared/exercises.js';
 import { CARDIO_METRICS, metricError } from '../../src/shared/cardio.js';
+import { MAX_SETS, entrySets, summarizeSets } from '../../src/shared/sets.js';
+import { followsProgram } from '../../src/shared/programs.js';
 import {
   activeRoutine,
   checkWeightAchievement,
@@ -43,7 +45,25 @@ const anyKnown = () => 'known';
 // Legacy entries keep their stored shape: measured values make them a 유산소 entry.
 const storedAsCardio = (e, kind) => (kind === 'legacy' ? e.metrics !== undefined && e.metrics !== null : isCardio(e.exercise));
 
-export function validateEntries(entries, kindOf = anyKnown) {
+/** A sent set list: up to 30 sets of { weight 0–1000, reps 0–200 (whole) }. */
+function validateSetList(list) {
+  if (!Array.isArray(list) || list.length > MAX_SETS) return `세트는 ${MAX_SETS}개까지 기록할 수 있습니다`;
+  for (const s of list) {
+    if (!isObject(s)) return '세트 형식이 올바르지 않습니다';
+    if (typeof s.weight !== 'number' || !(s.weight >= 0 && s.weight <= 1000)) return '무게는 0~1000 사이여야 합니다';
+    if (!Number.isInteger(s.reps) || s.reps < 0 || s.reps > 200) return '반복 횟수는 0~200 사이여야 합니다';
+  }
+  return null;
+}
+
+// the shape (reps of each set) of a stored program entry; its weights may change freely
+const setsKey = (list) => JSON.stringify(list.map((s) => s.reps));
+
+/**
+ * storedPrograms: "exercise|program" → set shapes already saved for that day; an old entry that doesn't
+ * follow today's fixed sets × reps (saved before the rule) can still be saved with new weights.
+ */
+export function validateEntries(entries, kindOf = anyKnown, storedPrograms = new Map()) {
   if (!Array.isArray(entries) || entries.length > 30) return '종목은 30개까지 기록할 수 있습니다';
   for (const e of entries) {
     if (!isObject(e) || typeof e.exercise !== 'string' || !EXERCISE_RE.test(e.exercise)) return '종목이 올바르지 않습니다';
@@ -57,11 +77,22 @@ export function validateEntries(entries, kindOf = anyKnown) {
       continue;
     }
     if (e.metrics !== undefined && e.metrics !== null) return '측정 항목은 유산소 종목에만 기록할 수 있습니다';
-    if (typeof e.weight !== 'number' || !(e.weight >= 0 && e.weight <= 1000)) return '무게는 0~1000 사이여야 합니다';
     if (!['kg', 'lbs'].includes(e.unit)) return '단위가 올바르지 않습니다';
-    if (!Number.isInteger(e.sets) || e.sets < 0 || e.sets > 50) return '세트는 0~50 사이여야 합니다';
-    if (!Number.isInteger(e.reps) || e.reps < 0 || e.reps > 200) return '반복 횟수는 0~200 사이여야 합니다';
+    if (e.setList !== undefined) {
+      const err = validateSetList(e.setList);
+      if (err) return err;
+    } else {
+      // older clients: one weight × sets × reps
+      if (typeof e.weight !== 'number' || !(e.weight >= 0 && e.weight <= 1000)) return '무게는 0~1000 사이여야 합니다';
+      if (!Number.isInteger(e.sets) || e.sets < 0 || e.sets > MAX_SETS) return `세트는 0~${MAX_SETS} 사이여야 합니다`;
+      if (!Number.isInteger(e.reps) || e.reps < 0 || e.reps > 200) return '반복 횟수는 0~200 사이여야 합니다';
+    }
     if (!validProgram(e.program)) return '프로그램이 올바르지 않습니다';
+    // 5x5 / GVT / HST fix the sets and reps; only the weights are the user's
+    if (e.program && kind === 'known' && !followsProgram(e.program, e.exercise, entrySets(e))) {
+      const unchanged = storedPrograms.get(`${e.exercise}|${e.program}`)?.has(setsKey(entrySets(e)));
+      if (!unchanged) return '프로그램 종목은 세트 수와 횟수를 바꿀 수 없습니다';
+    }
   }
   return null;
 }
@@ -79,14 +110,19 @@ function validateMetrics(exercise, metrics) {
   return null;
 }
 
-/** Row values to store: cardio keeps only its measured values, weights keep weight/sets/reps. */
+/**
+ * Row values to store: cardio keeps only its measured values; weights keep the set list
+ * plus its summary (top set weight/reps and the number of sets) for quick reads.
+ */
 export function entryRow(e, kind = 'known') {
   if (storedAsCardio(e, kind)) {
     const allowed = kind === 'legacy' ? Object.keys(e.metrics).filter((k) => Object.hasOwn(CARDIO_METRICS, k)) : cardioMetricsOf(e.exercise);
     const metrics = Object.fromEntries(allowed.filter((k) => typeof e.metrics?.[k] === 'number').map((k) => [k, e.metrics[k]]));
-    return { weight: 0, unit: 'kg', sets: 0, reps: 0, metrics: JSON.stringify(metrics), program: null };
+    return { weight: 0, unit: 'kg', sets: 0, reps: 0, metrics: JSON.stringify(metrics), program: null, setList: null };
   }
-  return { weight: e.weight, unit: e.unit, sets: e.sets, reps: e.reps, metrics: null, program: e.program || null };
+  const list = entrySets(e).map((s) => ({ weight: s.weight, reps: s.reps }));
+  const top = summarizeSets(list);
+  return { ...top, unit: e.unit, metrics: null, program: e.program || null, setList: JSON.stringify(list) };
 }
 
 export function validateRoutineDays(days, kindOf = anyKnown) {
@@ -117,6 +153,23 @@ function cleanDays(days) {
       splitName: (day.splitName || '').trim(),
       exercises: day.exercises.map((e) => ({ exercise: e.exercise, program: e.program || null })),
     };
+  }
+  return out;
+}
+
+function storedProgramSets(db, userId, date) {
+  const out = new Map();
+  const rows = db
+    .prepare(
+      `SELECT e.exercise, e.program, e.set_list, e.weight, e.sets, e.reps FROM workout_entries e JOIN workouts w ON w.id = e.workout_id
+       WHERE w.user_id = ? AND w.date = ? AND e.program IS NOT NULL`,
+    )
+    .all(userId, date);
+  for (const r of rows) {
+    const list = r.set_list ? JSON.parse(r.set_list) : entrySets(r);
+    const k = `${r.exercise}|${r.program}`;
+    if (!out.has(k)) out.set(k, new Set());
+    out.get(k).add(setsKey(list));
   }
   return out;
 }
@@ -177,7 +230,7 @@ export function workoutRoutes(ctx) {
     if (memo.length > 2000) return bad(res, '메모는 2000자 이하여야 합니다');
     const uid = req.user.id;
     const kindOf = exerciseKinds(db, uid, storedDayExercises(db, uid, date));
-    const err = validateEntries(entries, kindOf);
+    const err = validateEntries(entries, kindOf, storedProgramSets(db, uid, date));
     if (err) return bad(res, err);
 
     transaction(db, () => {
@@ -195,11 +248,11 @@ export function workoutRoutes(ctx) {
           .lastInsertRowid;
       }
       const ins = db.prepare(
-        'INSERT INTO workout_entries (workout_id, exercise, weight, unit, sets, reps, rating, program, position, metrics) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
+        'INSERT INTO workout_entries (workout_id, exercise, weight, unit, sets, reps, rating, program, position, metrics, set_list) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
       );
       entries.forEach((e, i) => {
         const row = entryRow(e, kindOf(e.exercise));
-        ins.run(id, e.exercise, row.weight, row.unit, row.sets, row.reps, e.rating ?? null, row.program, i, row.metrics);
+        ins.run(id, e.exercise, row.weight, row.unit, row.sets, row.reps, e.rating ?? null, row.program, i, row.metrics, row.setList);
       });
     });
     const achievements = entries.length ? checkWorkoutAchievements(db, uid, date) : [];

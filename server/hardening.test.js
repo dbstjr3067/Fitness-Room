@@ -545,7 +545,7 @@ describe('database', () => {
     v4.close();
 
     const v5 = openDb(file);
-    expect(v5.prepare('PRAGMA user_version').get().user_version).toBe(5);
+    expect(v5.prepare('PRAGMA user_version').get().user_version).toBe(6);
     const n = (sql) => v5.prepare(`SELECT COUNT(*) AS n FROM ${sql}`).get().n;
     expect(n('routines')).toBe(1);
     expect(n('routine_days')).toBe(1);
@@ -565,6 +565,6 @@ describe('database', () => {
     const file = join(mkdtempSync(join(tmpdir(), 'fr-raw-')), 'app.db');
     openDb(file).close();
     const raw = new DatabaseSync(file);
-    expect(raw.prepare('PRAGMA user_version').get().user_version).toBe(5);
+    expect(raw.prepare('PRAGMA user_version').get().user_version).toBe(6);
   });
 });

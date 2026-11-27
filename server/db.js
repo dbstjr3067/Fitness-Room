@@ -334,7 +334,20 @@ function migrateV5(db) {
   `);
 }
 
-const MIGRATIONS = [(db) => db.exec(V1_SCHEMA), migrateV2, migrateV3, migrateV4, migrateV5];
+// Version 6: Hevy-style logs — every set has its own weight and reps (workout_entries.set_list, JSON).
+// Old entries become `sets` identical sets of weight × reps; weight/sets/reps stay as the top-set summary.
+function migrateV6(db) {
+  const has = db.prepare("SELECT COUNT(*) AS n FROM pragma_table_info('workout_entries') WHERE name = 'set_list'").get().n;
+  if (!has) db.exec('ALTER TABLE workout_entries ADD COLUMN set_list TEXT');
+  const rows = db.prepare('SELECT id, weight, sets, reps FROM workout_entries WHERE metrics IS NULL').all();
+  const upd = db.prepare('UPDATE workout_entries SET set_list = ? WHERE id = ?');
+  for (const r of rows) {
+    const n = Math.max(0, Math.min(30, r.sets || 0));
+    upd.run(JSON.stringify(Array.from({ length: n }, () => ({ weight: r.weight, reps: r.reps }))), r.id);
+  }
+}
+
+const MIGRATIONS = [(db) => db.exec(V1_SCHEMA), migrateV2, migrateV3, migrateV4, migrateV5, migrateV6];
 
 export function migrate(db) {
   const current = db.prepare('PRAGMA user_version').get().user_version;

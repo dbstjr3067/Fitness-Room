@@ -164,6 +164,36 @@ export function suggestNext(workouts, exercise, { program = null, date, unit = '
   }
 }
 
+/**
+ * Whether a set list follows the program's fixed sets × reps (5x5: 5×5, deadlift 1×5; GVT: 10×10;
+ * HST: 2 sets of 15, 10 or 5). HST's reps depend on the cycle week, so here only the allowed shapes are checked.
+ */
+export function followsProgram(program, exercise, setList) {
+  if (!Array.isArray(setList)) return false;
+  const same = (n, reps) => setList.length === n && setList.every((s) => s.reps === reps);
+  switch (program) {
+    case 'stronglifts5x5':
+      return exercise === 'deadlift' ? same(1, 5) : same(5, 5);
+    case 'gvt':
+      return same(10, 10);
+    case 'hst':
+      return setList.length === 2 && HST_REPS.includes(setList[0].reps) && setList[1].reps === setList[0].reps;
+    default:
+      return true;
+  }
+}
+
+/**
+ * The next session of a program exercise, worked out before the day comes:
+ * { sets, reps, kg (null without any history), kind, reason } — kg from the progression rule (suggestNext).
+ */
+export function programPlan(workouts, exercise, program, { date, unit = 'kg' } = {}) {
+  const d = programDefaults(program, exercise, { workouts, date });
+  if (!d) return null;
+  const s = suggestNext(workouts, exercise, { program, date, unit });
+  return { ...d, kg: s ? s.kg : null, kind: s?.kind || null, reason: s?.reason || null };
+}
+
 // Distinct days this week (Mon–Sun) with entries in the program.
 export function programSessionsThisWeek(workouts, program, date) {
   const from = startOfWeek(date);

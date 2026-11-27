@@ -1,4 +1,5 @@
 // Shared database reads/writes used by several route modules.
+import { entrySets } from '../src/shared/sets.js';
 import { transaction } from './db.js';
 import { detectWeightGoal, detectWorkoutAchievements } from '../src/shared/achievements.js';
 import { getExtension, dependents } from '../src/shared/extensions.js';
@@ -104,7 +105,7 @@ export function loadWorkouts(db, userId, { from, to } = {}) {
   }
   const rows = db
     .prepare(
-      `SELECT w.id, w.date, w.split_name, w.memo, e.id AS eid, e.exercise, e.weight, e.unit, e.sets, e.reps, e.rating, e.program, e.metrics
+      `SELECT w.id, w.date, w.split_name, w.memo, e.id AS eid, e.exercise, e.weight, e.unit, e.sets, e.reps, e.rating, e.program, e.metrics, e.set_list
        FROM workouts w LEFT JOIN workout_entries e ON e.workout_id = w.id
        WHERE ${where.join(' AND ')} ORDER BY w.date, e.position, e.id`,
     )
@@ -124,7 +125,7 @@ export function loadWorkouts(db, userId, { from, to } = {}) {
         reps: r.reps,
         rating: r.rating,
         program: r.program,
-        ...(r.metrics ? { metrics: JSON.parse(r.metrics) } : {}),
+        ...(r.metrics ? { metrics: JSON.parse(r.metrics) } : { setList: r.set_list ? JSON.parse(r.set_list) : entrySets(r) }),
       });
     }
   }

@@ -7,7 +7,7 @@ import PromotionModal from './components/PromotionModal.jsx';
 import { Sheet } from './components/common.jsx';
 import { Delta } from './components/ui.jsx';
 import { createBrowserFetch } from '../tests/realFetch.js';
-import { formatLogDate, todayStr } from './shared/date.js';
+import { addDays, formatLogDate, todayStr, weekday } from './shared/date.js';
 
 let browser;
 beforeEach(() => {
@@ -284,7 +284,7 @@ describe('search (검색)', () => {
 });
 
 describe('add (추가)', () => {
-  test('write today’s log: add an exercise, edit cells, rate, memo; auto-saved', async () => {
+  test('write today’s log: sets with their own weight and reps, rate, memo; auto-saved', async () => {
     const user = userEvent.setup();
     await registerUser(user);
     await user.click(tab('추가'));
@@ -294,17 +294,27 @@ describe('add (추가)', () => {
     const sheet = screen.getByRole('dialog', { name: '종목 추가' });
     await user.type(within(sheet).getByRole('searchbox'), '벤치');
     await user.click(within(sheet).getByRole('button', { name: '벤치프레스 선택' }));
-    const weight = within(log).getByLabelText('벤치프레스 무게');
-    await user.clear(weight);
-    // empty cells show what goes in them
-    expect(weight).toHaveAttribute('placeholder', '무게');
-    expect(within(log).getByLabelText('벤치프레스 세트')).toHaveAttribute('placeholder', '세트');
-    expect(within(log).getByLabelText('벤치프레스 반복 횟수')).toHaveAttribute('placeholder', '회');
-    await user.type(weight, '62.5');
-    await user.clear(within(log).getByLabelText('벤치프레스 세트'));
-    await user.type(within(log).getByLabelText('벤치프레스 세트'), '5');
-    await user.clear(within(log).getByLabelText('벤치프레스 반복 횟수'));
-    await user.type(within(log).getByLabelText('벤치프레스 반복 횟수'), '5');
+    // a new exercise starts with 3 sets; empty cells show what goes in them
+    const table = within(log).getByRole('table', { name: '벤치프레스 세트' });
+    expect(within(table).getAllByRole('row')).toHaveLength(4); // header + 3 sets
+    const w = (i) => within(log).getByLabelText(`벤치프레스 ${i}세트 무게`);
+    const r = (i) => within(log).getByLabelText(`벤치프레스 ${i}세트 횟수`);
+    expect(w(1)).toHaveAttribute('placeholder', '무게');
+    expect(r(1)).toHaveValue('10');
+    await user.type(w(1), '60');
+    await user.clear(r(1));
+    await user.type(r(1), '8');
+    await user.type(w(2), '65');
+    await user.clear(r(2));
+    await user.type(r(2), '6');
+    await user.click(within(log).getByRole('button', { name: '벤치프레스 3세트 삭제' }));
+    // a new set repeats the one above it
+    await user.click(within(log).getByRole('button', { name: '벤치프레스 세트 추가' }));
+    expect(w(3)).toHaveValue('65');
+    await user.clear(w(3));
+    await user.type(w(3), '70');
+    await user.clear(r(3));
+    await user.type(r(3), '4');
     await user.click(within(log).getByRole('button', { name: /벤치프레스 수행만족도/ }));
     await user.click(within(log).getByRole('button', { name: '3 적절' }));
     await user.type(within(log).getByLabelText('오늘의 메모'), '어깨 조심');
@@ -313,7 +323,19 @@ describe('add (추가)', () => {
     const saved = (await browser.api(`/workouts/${todayStr()}`)).workout;
     expect(saved).toMatchObject({ splitName: 'Push Day', memo: '어깨 조심' });
     expect(saved.entries).toEqual([
-      expect.objectContaining({ exercise: 'bench_press', weight: 62.5, sets: 5, reps: 5, rating: 3 }),
+      expect.objectContaining({
+        exercise: 'bench_press',
+        setList: [
+          { weight: 60, reps: 8 },
+          { weight: 65, reps: 6 },
+          { weight: 70, reps: 4 },
+        ],
+        // the top set and the number of sets, for lists and graphs
+        weight: 70,
+        reps: 4,
+        sets: 3,
+        rating: 3,
+      }),
     ]);
 
     // the list shows it; opening it allows deletion
@@ -331,11 +353,9 @@ describe('add (추가)', () => {
     const routineCard = await inScreen().findByRole('region', { name: '현재 루틴' });
     expect(within(routineCard).getByText('PPL + 5x5')).toBeInTheDocument();
     const log = inScreen().getByRole('region', { name: /운동일지$/ });
-    const fiveByFive = within(log).getByRole('rowgroup', { name: 'StrongLift 5x5' });
-    // the 5x5 group repeats the column labels at its top
-    expect(fiveByFive.querySelector('.group-cols')).toHaveTextContent(/무게.*세트.*회/);
+    expect(within(log).getByRole('group', { name: 'StrongLift 5x5' })).toBeInTheDocument();
 
-    // adding to the 5x5 group pre-fills 5 sets x 5 reps
+    // a 5x5 exercise gets 5 sets × 5 reps that can't be changed; only the weights can
     await user.click(within(log).getByRole('button', { name: 'StrongLift 5x5 종목 추가' }));
     const sheet = screen.getByRole('dialog', { name: '종목 추가' });
     // program groups take free weights and machines only
@@ -343,13 +363,18 @@ describe('add (추가)', () => {
     expect(within(caps).getAllByRole('button').map((b) => b.textContent)).toEqual(['전체', '프리웨이트', '머신']);
     await user.type(within(sheet).getByRole('searchbox'), '스쿼트');
     await user.click(within(sheet).getByRole('button', { name: '스쿼트 선택' }));
-    const group = within(log).getByRole('rowgroup', { name: 'StrongLift 5x5' });
+    const group = within(log).getByRole('group', { name: 'StrongLift 5x5' });
     // the new row is the last squat in the group (on leg day the demo log already has one)
-    const newSets = within(group).getAllByLabelText('스쿼트 세트').at(-1);
-    expect(newSets).toHaveValue('5');
-    expect(within(group).getAllByLabelText('스쿼트 반복 횟수').at(-1)).toHaveValue('5');
-    const squatRow = newSets.closest('.log-entry');
-    expect(within(squatRow).getByText(/증량 제안/)).toBeInTheDocument();
+    const squat = within(group).getAllByRole('table', { name: '스쿼트 세트' }).at(-1).closest('.log-entry');
+    expect(within(squat).getAllByRole('row')).toHaveLength(6); // header + 5 sets
+    for (let i = 1; i <= 5; i++) expect(within(squat).getByLabelText(`스쿼트 ${i}세트 5회 (고정)`)).toBeInTheDocument();
+    expect(within(squat).queryByLabelText('스쿼트 1세트 횟수')).toBeNull();
+    expect(within(squat).queryByRole('button', { name: '스쿼트 세트 추가' })).toBeNull();
+    expect(within(squat).queryByRole('button', { name: '스쿼트 1세트 삭제' })).toBeNull();
+    // the weight was worked out from the last 5x5 session
+    const planned = within(squat).getByLabelText('스쿼트 1세트 무게').value;
+    expect(Number(planned)).toBeGreaterThan(0);
+    expect(within(squat).getByText(/자동 설정/)).toBeInTheDocument();
 
     await user.click(within(routineCard).getByRole('button', { name: /루틴 변경/ }));
     const list = inScreen();
@@ -622,15 +647,17 @@ describe('audit regressions', () => {
       ),
     );
     const log = await openAdd(user);
-    expect(within(log).getByLabelText('벤치프레스 무게')).toHaveValue('100');
+    expect(within(log).getByLabelText('벤치프레스 1세트 무게')).toHaveValue('100');
+    expect(within(log).getAllByLabelText(/벤치프레스 \d세트 무게/)).toHaveLength(5);
     await setUnit(user, 'lbs');
-    expect(within(log).getAllByRole('columnheader')[1]).toHaveTextContent('무게(lbs)');
-    expect(within(log).getByLabelText('벤치프레스 무게')).toHaveValue('220.5');
+    const table = within(log).getByRole('table', { name: '벤치프레스 세트' });
+    expect(within(table).getAllByRole('columnheader')[2]).toHaveTextContent('lbs');
+    expect(within(log).getByLabelText('벤치프레스 1세트 무게')).toHaveValue('220.5');
     await user.type(within(log).getByLabelText('오늘의 메모'), '파운드');
     await waitFor(() => expect(within(log).getByText('저장됨')).toBeInTheDocument(), { timeout: 4000 });
-    expect((await savedLog()).entries[0]).toMatchObject({ weight: 100, unit: 'kg' });
+    expect((await savedLog()).entries[0]).toMatchObject({ weight: 100, unit: 'kg', setList: Array(5).fill({ weight: 100, reps: 5 }) });
     await setUnit(user, 'kg');
-    expect(within(log).getByLabelText('벤치프레스 무게')).toHaveValue('100');
+    expect(within(log).getByLabelText('벤치프레스 1세트 무게')).toHaveValue('100');
   });
 
   test('number cells: comma as decimal point, one point, and the limits the log saves', async () => {
@@ -641,19 +668,49 @@ describe('audit regressions', () => {
     const sheet = screen.getByRole('dialog', { name: '종목 추가' });
     await user.type(within(sheet).getByRole('searchbox'), '벤치');
     await user.click(within(sheet).getByRole('button', { name: '벤치프레스 선택' }));
-    const weight = within(log).getByLabelText('벤치프레스 무게');
+    const weight = within(log).getByLabelText('벤치프레스 1세트 무게');
     await user.clear(weight);
     await user.type(weight, '1.2.3');
     expect(weight).toHaveValue('1.2');
     await user.clear(weight);
     await user.type(weight, '60,5');
     expect(weight).toHaveValue('60.5');
-    const sets = within(log).getByLabelText('벤치프레스 세트');
-    await user.clear(sets);
-    await user.type(sets, '999');
-    expect(sets).toHaveValue('50');
+    const reps = within(log).getByLabelText('벤치프레스 1세트 횟수');
+    await user.clear(reps);
+    await user.type(reps, '999');
+    expect(reps).toHaveValue('200');
     await waitFor(() => expect(within(log).getByText('저장됨')).toBeInTheDocument(), { timeout: 4000 });
-    expect((await savedLog()).entries[0]).toMatchObject({ weight: 60.5, sets: 50 });
+    expect((await savedLog()).entries[0].setList[0]).toEqual({ weight: 60.5, reps: 200 });
+  });
+
+  test('5x5: the day’s weights are planned ahead and filled in, saved only once something changes', async () => {
+    const user = userEvent.setup();
+    const earlier = addDays(todayStr(), -2);
+    await apiUser(async () => {
+      await browser.api('/me/extensions/stronglifts5x5', json({ enabled: true }, 'PUT'));
+      await browser.api('/me/extensions/today', json({ enabled: true }, 'PUT'));
+      await browser.api(
+        '/routines',
+        json({ name: '5x5', active: true, days: { [weekday(todayStr())]: { splitName: 'A', exercises: [{ exercise: 'squat', program: 'stronglifts5x5' }] } } }),
+      );
+      await browser.api(
+        `/workouts/${earlier}`,
+        json({ entries: [{ exercise: 'squat', unit: 'kg', setList: Array(5).fill({ weight: 100, reps: 5 }), rating: 3, program: 'stronglifts5x5' }] }, 'PUT'),
+      );
+    });
+    // 현황: today's plan already shows sets × reps and the weight
+    expect(await screen.findByText('5×5 102.5kg')).toBeInTheDocument();
+    const log = await openAdd(user);
+    // the log has it filled in: 5 × 5 at 102.5 (last time 100 × 5 was a success)
+    for (let i = 1; i <= 5; i++) expect(within(log).getByLabelText(`스쿼트 ${i}세트 무게`)).toHaveValue('102.5');
+    expect(within(log).getAllByText('100×5')).toHaveLength(5); // 이전
+    await sleep(900);
+    expect(await savedLog()).toBeNull();
+    // changing a weight saves the day; the server keeps the 5 × 5 shape
+    await user.clear(within(log).getByLabelText('스쿼트 5세트 무게'));
+    await user.type(within(log).getByLabelText('스쿼트 5세트 무게'), '100');
+    await waitFor(() => expect(within(log).getByText('저장됨')).toBeInTheDocument(), { timeout: 4000 });
+    expect((await savedLog()).entries[0].setList.map((x) => x.weight)).toEqual([102.5, 102.5, 102.5, 102.5, 100]);
   });
 
   test('a memo-only day survives leaving and coming back', async () => {
