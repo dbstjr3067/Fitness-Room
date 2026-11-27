@@ -39,3 +39,17 @@ describe('sets', () => {
     expect(programPlan([], 'deadlift', 'stronglifts5x5', { date: '2026-11-22' })).toMatchObject({ sets: 1, reps: 5, kg: null });
   });
 });
+
+describe('collapsed summary', () => {
+  test('consistent reps read as sets × reps; one odd set is fine', async () => {
+    const { setsSummary } = await import('./sets.js');
+    const s = (...p) => p.map(([weight, reps]) => ({ weight, reps }));
+    expect(setsSummary(s([60, 8], [60, 8], [60, 8], [60, 8]))).toBe('60kg · 4×8');
+    expect(setsSummary(s([60, 8], [65, 8], [70, 8], [70, 6]))).toBe('60~70kg · 4×8');
+    expect(setsSummary(s([60, 10], [65, 8], [70, 6], [75, 4]))).toBe('60~75kg · 4세트 (10/8/6/4회)');
+    expect(setsSummary(s([NaN, 10], [NaN, 10], [NaN, 10]))).toBe('3×10');
+    expect(setsSummary(s([100, 5]), 'lbs')).toBe('100lbs · 1×5');
+    expect(setsSummary(s([60, 8], [60, 6]))).toBe('60kg · 2세트 (8/6회)');
+    expect(setsSummary([])).toBe('세트 없음');
+  });
+});

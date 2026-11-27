@@ -1,6 +1,6 @@
 // 운동일지: one day's log, edited in place and auto-saved.
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { ArrowUp, ArrowDown, Check, List, Lock, MoreHorizontal, Plus, RotateCw, Trash2, Download, X } from 'lucide-react';
+import { ArrowUp, ArrowDown, Check, ChevronDown, ChevronUp, List, Lock, MoreHorizontal, Plus, Repeat, RotateCw, Trash2, Download, X } from 'lucide-react';
 import { api } from '../../api.js';
 import { IconButton, Pill } from '../../components/ui.jsx';
 import ExerciseIcon from '../../components/ExerciseIcon.jsx';
@@ -11,7 +11,7 @@ import { canUseInProgram, cardioMetricsOf, getExercise, isCardio } from '../../s
 import { CARDIO_METRICS, cleanMetricValue, formatMetrics } from '../../shared/cardio.js';
 import { enabledPrograms, getExtension, isEnabled } from '../../shared/extensions.js';
 import { RATINGS, programDefaults, programPlan, programSessionsThisWeek, suggestNext } from '../../shared/programs.js';
-import { MAX_SETS, entrySets } from '../../shared/sets.js';
+import { MAX_SETS, entrySets, setsSummary } from '../../shared/sets.js';
 import { fromKg, round1, toKg, weeklyCardio } from '../../shared/stats.js';
 import ExercisePicker from './ExercisePicker.jsx';
 
@@ -221,6 +221,15 @@ export default function WorkoutLog({ date, onOpenList, onDeleted, isToday, busyR
   const [draft, setDraft] = useState(initial.draft);
   const [saveState, setSaveState] = useState(initial.pending ? 'pending' : saved ? 'saved' : 'idle');
   const [panel, setPanel] = useState(null); // { key, kind: 'rating' | 'menu' }
+  // Exercises show a one-line summary; tapping one opens its sets for editing (new ones start open).
+  const [openSets, setOpenSets] = useState(() => new Set());
+  const toggleSets = (key) =>
+    setOpenSets((cur) => {
+      const next = new Set(cur);
+      if (next.has(key)) next.delete(key);
+      else next.add(key);
+      return next;
+    });
   const [picker, setPicker] = useState(null); // { program, replaceKey?, mode?: 'cardio' }
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [deleting, setDeleting] = useState(false);
@@ -411,7 +420,9 @@ export default function WorkoutLog({ date, onOpenList, onDeleted, isToday, busyR
         ...(program ? { setRows: toProgramRows(program, exercise, cur.setRows || [], { others, date, unit }) } : {}),
       });
     } else {
-      change((d) => ({ ...d, entries: [...d.entries, newEntry(exercise, program)] }));
+      const added = newEntry(exercise, program);
+      change((d) => ({ ...d, entries: [...d.entries, added] }));
+      setOpenSets((cur) => new Set(cur).add(added.key));
     }
     setPicker(null);
   };
@@ -619,24 +630,31 @@ export default function WorkoutLog({ date, onOpenList, onDeleted, isToday, busyR
                   const p = prevSets[i];
                   return p ? `${round1(fromKg(toKg(p.weight, prev.unit), e.unit))}×${p.reps}` : '–';
                 };
+                const expanded = openSets.has(e.key);
+                const summary = setsSummary(
+                  e.setRows.map((r) => ({ weight: r.weight === '' ? NaN : Number(r.weight), reps: r.reps === '' ? NaN : Number(r.reps) })),
+                  e.unit,
+                );
                 return (
-                  <div key={e.key} className="log-entry set-entry">
+                  <div key={e.key} className={`log-entry set-entry ${expanded ? 'is-open' : ''}`}>
                     <div className="entry-head">
                       <button
                         type="button"
-                        className="entry-name"
-                        onClick={() => setPicker({ program: e.program, replaceKey: e.key })}
-                        aria-label={`${ex.name} 종목 바꾸기`}
+                        className="entry-toggle"
+                        aria-expanded={expanded}
+                        onClick={() => toggleSets(e.key)}
+                        aria-label={`${ex.name} ${summary}${expanded ? ' · 접기' : ' · 세트 수정'}`}
                       >
-                        <ExerciseIcon icon={ex.icon} size={24} />
-                        <span>{ex.name}</span>
-                      </button>
-                      {locked && (
-                        <span className="fixed-badge" title="프로그램이 정한 세트 수와 횟수">
-                          <Lock size={11} aria-hidden="true" />
-                          {e.setRows.length}×{e.setRows[0]?.reps}
+                        <span className="entry-name">
+                          <ExerciseIcon icon={ex.icon} size={24} />
+                          <span>{ex.name}</span>
+                          {locked && <Lock size={12} className="muted" aria-label="세트·횟수 고정" />}
                         </span>
-                      )}
+                        <span className="entry-summary">
+                          {summary}
+                          {expanded ? <ChevronUp size={14} aria-hidden="true" /> : <ChevronDown size={14} aria-hidden="true" />}
+                        </span>
+                      </button>
                       {rateButton(e, ex, open)}
                       <IconButton
                         icon={MoreHorizontal}
@@ -647,6 +665,8 @@ export default function WorkoutLog({ date, onOpenList, onDeleted, isToday, busyR
                         onClick={() => setPanel(open === 'menu' ? null : { key: e.key, kind: 'menu' })}
                       />
                     </div>
+                    {expanded && (
+                    <>
                     <div className="set-table" role="table" aria-label={`${ex.name} 세트`}>
                       <div className="set-row set-head" role="row">
                         <span role="columnheader">세트</span>
@@ -713,9 +733,21 @@ export default function WorkoutLog({ date, onOpenList, onDeleted, isToday, busyR
                         )}
                       </div>
                     )}
+                    </>
+                    )}
                     {open === 'rating' && ratingPanel(e)}
                     {open === 'menu' && (
                       <div className="entry-panel" role="group" aria-label={`${ex.name} 메뉴`}>
+                        <button
+                          type="button"
+                          className="rate-choice"
+                          onClick={() => {
+                            setPanel(null);
+                            setPicker({ program: e.program, replaceKey: e.key });
+                          }}
+                        >
+                          <Repeat size={14} aria-hidden="true" /> 종목 바꾸기
+                        </button>
                         {programs.length > 0 &&
                           canUseInProgram(e.exercise) &&
                           [null, ...programs.map((p) => p.id)]

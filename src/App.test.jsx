@@ -647,12 +647,18 @@ describe('audit regressions', () => {
       ),
     );
     const log = await openAdd(user);
+    // collapsed: one line with the set summary; tapping it opens the sets
+    const toggle = within(log).getByRole('button', { name: /^벤치프레스 100kg · 5×5/ });
+    expect(toggle).toHaveAttribute('aria-expanded', 'false');
+    expect(within(log).queryByLabelText('벤치프레스 1세트 무게')).toBeNull();
+    await user.click(toggle);
     expect(within(log).getByLabelText('벤치프레스 1세트 무게')).toHaveValue('100');
     expect(within(log).getAllByLabelText(/벤치프레스 \d세트 무게/)).toHaveLength(5);
     await setUnit(user, 'lbs');
     const table = within(log).getByRole('table', { name: '벤치프레스 세트' });
     expect(within(table).getAllByRole('columnheader')[2]).toHaveTextContent('lbs');
     expect(within(log).getByLabelText('벤치프레스 1세트 무게')).toHaveValue('220.5');
+    expect(within(log).getByRole('button', { name: /^벤치프레스 220.5lbs · 5×5/ })).toBeInTheDocument();
     await user.type(within(log).getByLabelText('오늘의 메모'), '파운드');
     await waitFor(() => expect(within(log).getByText('저장됨')).toBeInTheDocument(), { timeout: 4000 });
     expect((await savedLog()).entries[0]).toMatchObject({ weight: 100, unit: 'kg', setList: Array(5).fill({ weight: 100, reps: 5 }) });
@@ -701,6 +707,7 @@ describe('audit regressions', () => {
     // 현황: today's plan already shows sets × reps and the weight
     expect(await screen.findByText('5×5 102.5kg')).toBeInTheDocument();
     const log = await openAdd(user);
+    await user.click(within(log).getByRole('button', { name: /^스쿼트 102.5kg · 5×5/ }));
     // the log has it filled in: 5 × 5 at 102.5 (last time 100 × 5 was a success)
     for (let i = 1; i <= 5; i++) expect(within(log).getByLabelText(`스쿼트 ${i}세트 무게`)).toHaveValue('102.5');
     expect(within(log).getAllByText('100×5')).toHaveLength(5); // 이전
