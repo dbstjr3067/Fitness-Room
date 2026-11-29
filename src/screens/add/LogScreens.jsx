@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react';
 import { X } from 'lucide-react';
-import { Card, Empty, IconButton, LoadError, Ring, ScreenHeader } from '../../components/ui.jsx';
+import { Card, Empty, IconButton, LoadError, Ring, ScreenHeader, Skeleton } from '../../components/ui.jsx';
 import { useNav } from '../../nav/Navigator.jsx';
 import { useApp } from '../../state/AppContext.jsx';
 import { formatLogDate } from '../../shared/date.js';
@@ -16,7 +16,7 @@ function DataState({ title }) {
     <>
       <ScreenHeader title={title} />
       <div className="screen-body">
-        {status.error ? <LoadError message={status.error} onRetry={reload} /> : <Empty>불러오는 중…</Empty>}
+        {status.error ? <LoadError message={status.error} onRetry={reload} /> : <Skeleton variant="list" />}
       </div>
     </>
   );

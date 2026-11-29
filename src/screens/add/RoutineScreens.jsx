@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Check, Pencil, Plus, Trash2, X } from 'lucide-react';
 import { api } from '../../api.js';
-import { Card, Empty, LoadError, Pill, ScreenHeader } from '../../components/ui.jsx';
+import { Card, Empty, LoadError, Pill, ScreenHeader, Skeleton } from '../../components/ui.jsx';
 import ExerciseIcon from '../../components/ExerciseIcon.jsx';
 import { useNav } from '../../nav/Navigator.jsx';
 import { useApp } from '../../state/AppContext.jsx';
@@ -53,7 +53,7 @@ export function RoutineListScreen() {
       <ScreenHeader title="저장한 루틴" />
       <div className="screen-body">
         {error && !routines && <LoadError message={error} onRetry={load} />}
-        {!routines && !error && <Empty>불러오는 중…</Empty>}
+        {!routines && !error && <Skeleton variant="list" />}
         {routines?.length === 0 && <Empty>저장한 루틴이 없습니다</Empty>}
         {routines?.map((r) => (
           <Card key={r.id} label={`루틴 ${r.name}`} className={r.active ? 'is-active-routine' : ''}>
@@ -107,7 +107,7 @@ export function RoutineEditScreen({ id, active }) {
       <>
         <ScreenHeader title="루틴 편집" />
         <div className="screen-body">
-          {loadError ? <LoadError message={loadError} onRetry={load} /> : <Empty>불러오는 중…</Empty>}
+          {loadError ? <LoadError message={loadError} onRetry={load} /> : <Skeleton variant="add" />}
         </div>
       </>
     );

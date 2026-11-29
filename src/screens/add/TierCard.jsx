@@ -2,7 +2,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { ChevronRight, Crown, Pencil } from 'lucide-react';
 import { api } from '../../api.js';
-import { Card, Empty, LoadError, Pill, PillGroup, SectionTitle } from '../../components/ui.jsx';
+import { Card, LoadError, Pill, PillGroup, SectionTitle, Skeleton } from '../../components/ui.jsx';
 import { Sheet } from '../../components/common.jsx';
 import TierEmblem from '../../components/TierEmblem.jsx';
 import { useApp } from '../../state/AppContext.jsx';
@@ -37,7 +37,7 @@ export default function TierCard() {
   if (!state) {
     return (
       <Card label="티어">
-        {error ? <LoadError message={error} onRetry={load} /> : <Empty>불러오는 중…</Empty>}
+        {error ? <LoadError message={error} onRetry={load} /> : <Skeleton />}
       </Card>
     );
   }

@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { CalendarClock, ChevronRight, LogIn, Pencil, Repeat } from 'lucide-react';
-import { Card, Empty, LoadError, Pill, SectionTitle } from '../../components/ui.jsx';
+import { Card, Empty, LoadError, Pill, SectionTitle, Skeleton } from '../../components/ui.jsx';
 import { ExtensionIcon, SearchBox } from '../../components/common.jsx';
 import { useNav } from '../../nav/Navigator.jsx';
 import { useApp } from '../../state/AppContext.jsx';
@@ -31,7 +31,7 @@ export default function AddHome() {
   if (!status.data) {
     return (
       <div className="screen-body">
-        {status.error ? <LoadError message={status.error} onRetry={reload} /> : <Empty>불러오는 중…</Empty>}
+        {status.error ? <LoadError message={status.error} onRetry={reload} /> : <Skeleton variant="add" />}
       </div>
     );
   }

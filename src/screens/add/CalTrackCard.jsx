@@ -2,7 +2,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Camera, Plus, Settings2, Trash2, Clock } from 'lucide-react';
 import { api, readJson, request } from '../../api.js';
-import { Card, Empty, IconButton, LoadError, Pill, PillGroup, ScreenHeader, SectionTitle } from '../../components/ui.jsx';
+import { Card, Empty, IconButton, LoadError, Pill, PillGroup, ScreenHeader, SectionTitle, Skeleton } from '../../components/ui.jsx';
 import { SearchBox, Sheet } from '../../components/common.jsx';
 import { shrinkImage } from '../../components/image.js';
 import { useNav } from '../../nav/Navigator.jsx';
@@ -125,7 +125,7 @@ export default function CalTrackCard({ date }) {
         </p>
       )}
       {meals === null ? (
-        mealsError ? <LoadError message={mealsError} onRetry={loadMeals} /> : <Empty>불러오는 중…</Empty>
+        mealsError ? <LoadError message={mealsError} onRetry={loadMeals} /> : <Skeleton />
       ) : meals.length ? (
         <ul className="meal-list">
           {meals.map((m) => (

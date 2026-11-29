@@ -112,6 +112,41 @@ export function Empty({ children }) {
   return <p className="empty">{children}</p>;
 }
 
+// Loading placeholder: gray shapes laid out like the screen that is coming, with a soft shimmer.
+// variant: 'status' (현황 cards), 'add' (루틴 + 운동일지), 'list' (rows with a round icon), 'lines' (inside a card)
+const SK_CARDS = { status: [128, 190, 76], add: [150, 380] };
+export function Skeleton({ variant = 'lines' }) {
+  return (
+    <div className={`skeleton skeleton-${variant}`} role="status" aria-label="불러오는 중…">
+      {SK_CARDS[variant]?.map((h, i) => <span key={i} className="sk sk-card" style={{ height: h }} />)}
+      {variant === 'status' && (
+        <span className="sk-grid">
+          <span className="sk sk-tile" />
+          <span className="sk sk-tile" />
+          <span className="sk sk-tile" />
+        </span>
+      )}
+      {variant === 'list' &&
+        [0, 1, 2, 3, 4].map((i) => (
+          <span key={i} className="sk-row">
+            <span className="sk sk-circle" />
+            <span className="sk-lines">
+              <span className="sk sk-line" style={{ width: `${70 - i * 6}%` }} />
+              <span className="sk sk-line sk-short" />
+            </span>
+          </span>
+        ))}
+      {variant === 'lines' && (
+        <span className="sk-lines">
+          <span className="sk sk-line" style={{ width: '58%' }} />
+          <span className="sk sk-line" />
+          <span className="sk sk-line sk-short" />
+        </span>
+      )}
+    </div>
+  );
+}
+
 // Something could not be loaded: the reason and a 다시 시도 button.
 export function LoadError({ message, onRetry }) {
   return (

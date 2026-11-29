@@ -1,6 +1,6 @@
 import { useMemo } from 'react';
 import { ChevronRight, Ellipsis, Flame, LogIn, Plus, RotateCw, Scale, CalendarDays, Sparkles } from 'lucide-react';
-import { Card, Delta, Empty, Pill, Ring, SectionTitle } from '../../components/ui.jsx';
+import { Card, Delta, Empty, Pill, Ring, SectionTitle, Skeleton } from '../../components/ui.jsx';
 import ExerciseIcon from '../../components/ExerciseIcon.jsx';
 import { useNav } from '../../nav/Navigator.jsx';
 import { useApp } from '../../state/AppContext.jsx';
@@ -52,7 +52,7 @@ function LoggedOut() {
 function StatusDashboard() {
   const s = useStatus();
   const { reload } = useApp();
-  if (s.loading && !s.ready) return <div className="screen-body"><Empty>불러오는 중…</Empty></div>;
+  if (s.loading && !s.ready) return <div className="screen-body"><Skeleton variant="status" /></div>;
   if (s.error && !s.ready) {
     return (
       <div className="screen-body">

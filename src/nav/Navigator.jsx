@@ -1,4 +1,4 @@
-import { createContext, useContext, useMemo, useReducer } from 'react';
+import { createContext, useContext, useMemo, useReducer, useState } from 'react';
 import { initialNavState, navReducer } from './navState.js';
 
 const NavStateContext = createContext(null);
@@ -39,6 +39,16 @@ export function TabStack({ tab, screens, hidden }) {
   const { state } = useNavState();
   const stack = state.stacks[tab];
   const resetKey = state.resets[tab];
+
+  // Slide the screen that just came on top: from the right when going deeper, from the left when going back.
+  // Cleared when the slide ends, so switching tabs later doesn't replay it.
+  const [prevDepth, setPrevDepth] = useState(stack.length);
+  const [enter, setEnter] = useState(null); // { depth, dir }
+  if (prevDepth !== stack.length) {
+    setPrevDepth(stack.length);
+    setEnter({ depth: stack.length - 1, dir: stack.length > prevDepth ? 'forward' : 'back' });
+  }
+
   return (
     <TabContext.Provider value={tab}>
       <div className="tab-panel" hidden={hidden} data-tab={tab}>
@@ -48,9 +58,12 @@ export function TabStack({ tab, screens, hidden }) {
           return (
             <div
               key={i === 0 ? `root-${resetKey}` : `${i}-${entry.screen}`}
-              className="screen"
+              className={top && enter?.depth === i ? `screen enter-${enter.dir}` : 'screen'}
               hidden={!top}
               data-screen={entry.screen}
+              onAnimationEnd={(e) => {
+                if (e.target === e.currentTarget) setEnter(null);
+              }}
             >
               <Screen {...entry.params} />
             </div>

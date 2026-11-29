@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Award, CheckCheck, LogIn, Megaphone, Share2, Trophy, UserPlus } from 'lucide-react';
 import { api } from '../../api.js';
-import { Card, Empty, LoadError, Pill } from '../../components/ui.jsx';
+import { Card, Empty, LoadError, Pill, Skeleton } from '../../components/ui.jsx';
 import { Avatar, timeAgo } from '../../components/common.jsx';
 import { useNav } from '../../nav/Navigator.jsx';
 import { useApp } from '../../state/AppContext.jsx';
@@ -92,7 +92,7 @@ export default function NotificationsScreen() {
           <Pill icon={CheckCheck} className="small-pill" onClick={readAll} disabled={busy}>모두 읽음</Pill>
         )}
       </div>
-      {items === null && (error ? <LoadError message={error} onRetry={load} /> : <Empty>불러오는 중…</Empty>)}
+      {items === null && (error ? <LoadError message={error} onRetry={load} /> : <Skeleton variant="list" />)}
       {items?.length === 0 && <Empty>알림이 없습니다</Empty>}
       <ul className="noti-list" aria-label="알림 목록">
         {items?.map((n) => {

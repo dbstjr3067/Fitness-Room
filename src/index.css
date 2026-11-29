@@ -928,6 +928,7 @@ h1, h2, h3, h4, p {
 @media (prefers-reduced-motion: reduce) {
   * {
     transition: none !important;
+    animation: none !important;
   }
 }
 
@@ -3264,4 +3265,182 @@ ul.usage-list > li::before {
   justify-content: center;
   gap: 4px;
   align-self: center;
+}
+
+/* ---------- motion: tab halo, smooth screen changes, press feedback, loading skeletons ---------- */
+:root,
+:root[data-theme='dark'] {
+  --halo: rgba(255, 255, 255, 0.3);
+  --halo-soft: rgba(255, 255, 255, 0.11);
+}
+
+:root[data-theme='light'] {
+  /* white on white wouldn't show: a faint dark halo instead */
+  --halo: rgba(0, 0, 0, 0.1);
+  --halo-soft: rgba(0, 0, 0, 0.04);
+}
+
+/* selected tab: a soft translucent white halo behind the icon, with a small pop */
+.tab-icon {
+  isolation: isolate; /* keeps the halo above the bar's background */
+  transition: transform 0.12s ease;
+}
+
+.tab-icon::before {
+  content: '';
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  z-index: -1;
+  width: 54px;
+  height: 54px;
+  margin: -27px 0 0 -27px;
+  border-radius: 50%;
+  background: radial-gradient(circle, var(--halo) 0%, var(--halo-soft) 45%, transparent 70%);
+  opacity: 0;
+  transform: scale(0.5);
+  transition: opacity 0.25s ease, transform 0.3s cubic-bezier(0.2, 0.9, 0.3, 1.25);
+  pointer-events: none;
+}
+
+.tab.is-active .tab-icon::before {
+  opacity: 1;
+  transform: scale(1);
+}
+
+.tab.is-active .tab-icon svg {
+  filter: drop-shadow(0 0 6px var(--halo));
+  animation: tab-pop 0.32s cubic-bezier(0.2, 0.9, 0.3, 1.4);
+}
+
+.tab:active .tab-icon {
+  transform: scale(0.86);
+}
+
+@keyframes tab-pop {
+  0% { transform: scale(0.8); }
+  60% { transform: scale(1.12); }
+  100% { transform: scale(1); }
+}
+
+/* switching tabs: a quick fade */
+.tab-panel:not([hidden]) {
+  animation: panel-in 0.18s ease-out;
+}
+
+@keyframes panel-in {
+  from { opacity: 0; }
+}
+
+/* going deeper / coming back */
+.screen.enter-forward {
+  animation: screen-forward 0.26s cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
+.screen.enter-back {
+  animation: screen-back 0.22s cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
+@keyframes screen-forward {
+  from { opacity: 0; transform: translateX(28px); }
+}
+
+@keyframes screen-back {
+  from { opacity: 0.4; transform: translateX(-18px); }
+}
+
+/* pressed things shrink a touch */
+.pill,
+.menu-row,
+.icon-btn,
+.social-btn,
+.signup-btn,
+.tile {
+  transition: transform 0.12s ease, background 0.15s ease;
+}
+
+.pill:active:not(:disabled),
+.menu-row:active:not(:disabled),
+.icon-btn:active:not(:disabled),
+.social-btn:active:not(:disabled),
+.signup-btn:active:not(:disabled),
+.tile:active:not(:disabled) {
+  transform: scale(0.96);
+}
+
+/* like: a heart pop */
+.icon-btn.stack.is-on .lucide-heart {
+  animation: heart-pop 0.38s cubic-bezier(0.2, 0.9, 0.3, 1.5);
+}
+
+@keyframes heart-pop {
+  0% { transform: scale(0.6); }
+  55% { transform: scale(1.25); }
+  100% { transform: scale(1); }
+}
+
+/* loading skeletons: the app's own surface grays with a slow shimmer */
+.skeleton {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.sk {
+  display: block;
+  border-radius: var(--radius);
+  background: linear-gradient(100deg, var(--surface) 30%, var(--surface-2) 50%, var(--surface) 70%);
+  background-size: 300% 100%;
+  animation: sk-shimmer 1.4s ease-in-out infinite;
+}
+
+.sk-card {
+  width: 100%;
+  border: 1px solid var(--border);
+}
+
+.sk-grid {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 10px;
+}
+
+.sk-tile {
+  height: 112px;
+  border: 1px solid var(--border);
+}
+
+.sk-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 6px 2px;
+}
+
+.sk-circle {
+  width: 40px;
+  height: 40px;
+  border-radius: 50%;
+  flex-shrink: 0;
+}
+
+.sk-lines {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  flex: 1;
+}
+
+.sk-line {
+  height: 12px;
+  border-radius: 6px;
+}
+
+.sk-short {
+  width: 34%;
+}
+
+@keyframes sk-shimmer {
+  from { background-position: 100% 0; }
+  to { background-position: 0 0; }
 }
