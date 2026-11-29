@@ -392,9 +392,13 @@ describe('add (추가)', () => {
     expect(within(routineCard).getByText('PPL + 5x5')).toBeInTheDocument();
     const log = inScreen().getByRole('region', { name: /운동일지$/ });
     expect(within(log).getByRole('group', { name: 'StrongLift 5x5' })).toBeInTheDocument();
-    // the demo's today is already finished: read-only until 수정
-    expect(within(log).queryByRole('button', { name: 'StrongLift 5x5 종목 추가' })).toBeNull();
-    await user.click(within(log).getByRole('button', { name: '수정' }));
+    // on a demo workout day (Mon/Wed/Fri/Sat) today is already finished: read-only until 수정.
+    // Other days have no workout yet, so the log is open for writing.
+    const edit = within(log).queryByRole('button', { name: '수정' });
+    if (edit) {
+      expect(within(log).queryByRole('button', { name: 'StrongLift 5x5 종목 추가' })).toBeNull();
+      await user.click(edit);
+    }
 
     // a 5x5 exercise gets 5 sets × 5 reps that can't be changed; only the weights can
     await user.click(within(log).getByRole('button', { name: 'StrongLift 5x5 종목 추가' }));

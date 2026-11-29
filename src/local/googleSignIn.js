@@ -2,11 +2,15 @@
 // then the in-app server verifies the returned ID token. A one-time nonce ties the token to this request.
 import { api } from '../api.js';
 
+// A Capacitor plugin is a Proxy that turns ANY property into a native call, `then` included. Returned from an
+// async function as is, it looks like a promise: `await` calls a native "then" that never answers and the
+// login hangs with no picker. So hand out a plain object with just the two methods.
 let plugin = null;
 async function googlePlugin() {
   if (!plugin) {
     const { registerPlugin } = await import('@capacitor/core');
-    plugin = registerPlugin('GoogleSignIn');
+    const native = registerPlugin('GoogleSignIn');
+    plugin = { signIn: (opts) => native.signIn(opts), signOut: () => native.signOut() };
   }
   return plugin;
 }

@@ -4,6 +4,13 @@ import { GoogleSignInCanceled, googleSignOut, signInWithGoogle } from './googleS
 const api = vi.fn();
 vi.mock('../api.js', () => ({ api: (...a) => api(...a) }));
 
+// Like Capacitor's plugin proxy: every property is a native method, `then` too (and a missing one never answers).
+const nativeSignIn = vi.fn(async () => ({ idToken: 'jwt' }));
+vi.mock('@capacitor/core', () => ({
+  registerPlugin: () =>
+    new Proxy({}, { get: (_, prop) => (prop === 'signIn' ? nativeSignIn : prop === 'signOut' ? async () => {} : () => new Promise(() => {})) }),
+}));
+
 afterEach(() => {
   api.mockReset();
   vi.restoreAllMocks();
@@ -23,6 +30,14 @@ describe('Google login in the app', () => {
     expect(signIn).toHaveBeenCalledWith({ clientId: 'web-id', nonce: 'n-1' });
     expect(api).toHaveBeenLastCalledWith('/auth/google/native', { method: 'POST', body: { idToken: 'jwt', nonce: 'n-1' } });
     expect(user).toEqual({ id: 3, displayName: '구글 리프터' });
+  });
+
+  test('the real plugin path: Capacitor\'s proxy is not mistaken for a promise (it used to hang here)', async () => {
+    api.mockImplementation(async (path) => (path === '/auth/google/nonce' ? { nonce: 'n-2', clientId: 'web-id' } : { user: { id: 4 } }));
+    const user = await Promise.race([signInWithGoogle(), new Promise((_, rej) => setTimeout(() => rej(new Error('hung')), 1000))]);
+    expect(nativeSignIn).toHaveBeenCalledWith({ clientId: 'web-id', nonce: 'n-2' });
+    expect(user).toEqual({ id: 4 });
+    await expect(Promise.race([googleSignOut(), new Promise((_, rej) => setTimeout(() => rej(new Error('hung')), 1000))])).resolves.toBeUndefined();
   });
 
   test('closing the picker is a quiet cancel; other failures get a clear Korean message', async () => {
