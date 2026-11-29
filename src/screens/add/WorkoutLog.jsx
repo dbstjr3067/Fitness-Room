@@ -10,7 +10,7 @@ import { formatLogDate, todayStr, weekday } from '../../shared/date.js';
 import { canUseInProgram, cardioMetricsOf, getExercise, isCardio } from '../../shared/exercises.js';
 import { CARDIO_METRICS, cleanMetricValue, formatMetrics } from '../../shared/cardio.js';
 import { enabledPrograms, getExtension, isEnabled } from '../../shared/extensions.js';
-import { RATINGS, programDefaults, programPlan, programSessionsThisWeek, suggestNext } from '../../shared/programs.js';
+import { RATINGS, programDefaults, programPlan, programRepRange, programSessionsThisWeek, suggestNext } from '../../shared/programs.js';
 import { MAX_SETS, entrySets, setsSummary } from '../../shared/sets.js';
 import { fromKg, round1, toKg, weeklyCardio } from '../../shared/stats.js';
 import ExercisePicker from './ExercisePicker.jsx';
@@ -25,12 +25,13 @@ const nextKey = () => `e${++uid}`;
  * A typed number as it should be shown and saved: ',' counts as '.', one '.', at most `decimals`
  * places, no leading zeros, and never above `max`.
  */
-export function cleanNumber(raw, { decimals = 0, max = Infinity } = {}) {
+export function cleanNumber(raw, { decimals = 0, max = Infinity, min = -Infinity } = {}) {
   let v = String(raw ?? '').replace(/,/g, '.').replace(decimals > 0 ? /[^0-9.]/g : /[^0-9]/g, '');
   const dot = v.indexOf('.');
   if (dot >= 0) v = (v.slice(0, dot + 1) + v.slice(dot + 1).replace(/\./g, '')).slice(0, dot + 1 + decimals);
   v = v.replace(/^0+(?=\d)/, '');
   if (v !== '' && v !== '.' && Number(v) > max) v = String(max);
+  if (v !== '' && v !== '.' && Number(v) < min) v = String(min);
   return v;
 }
 
@@ -117,13 +118,19 @@ function toPayload(draft) {
       const rows = (e.setRows || []).slice(0, LIMITS.sets);
       const keepUnit = rows.length > 0 && rows.every((s) => untouched(s) && s.stored.unit === rows[0].stored.unit) ? rows[0].stored.unit : null;
       const unit = keepUnit || e.unit;
+      // 5x5 deadlift: reps stay within 1–5 (a blank cell is the prescribed 5)
+      const range = e.program ? programRepRange(e.program, e.exercise) : null;
+      const repsOf = (s) =>
+        range
+          ? s.reps === '' ? range.max : Math.max(range.min, Math.min(range.max, n(s.reps, true)))
+          : Math.min(LIMITS.reps, n(s.reps, true));
       const setList = rows.map((s) => ({
         weight: untouched(s)
           ? s.stored.unit === unit
             ? s.stored.weight
             : round1(fromKg(toKg(s.stored.weight, s.stored.unit), unit))
           : Math.min(LIMITS.weight, n(s.weight)),
-        reps: Math.min(LIMITS.reps, n(s.reps, true)),
+        reps: repsOf(s),
       }));
       return {
         exercise: e.exercise,
@@ -422,7 +429,7 @@ export default function WorkoutLog({ date, onOpenList, onDeleted, isToday, busyR
         exercise,
         ...(isCardio(exercise) ? { metrics: draftMetrics(exercise, cur?.rawMetrics || cur?.metrics), rawMetrics: undefined } : {}),
         ...(cur?.program && !program ? { program: null } : {}),
-        // a program row takes the new exercise's fixed sets × reps (e.g. deadlift 1×5)
+        // a program row takes the new exercise's fixed sets × reps
         ...(program ? { setRows: toProgramRows(program, exercise, cur.setRows || [], { others, date, unit }) } : {}),
       });
     } else {
@@ -692,7 +699,9 @@ export default function WorkoutLog({ date, onOpenList, onDeleted, isToday, busyR
                 const applied = e.setRows.every((r) => Number(r.weight) === sWeight);
                 const open = panel?.key === e.key ? panel.kind : null;
                 // 5x5 / GVT / HST: sets and reps are the program's; only the weights can change
+                // (5x5 deadlift: the 5 sets are fixed, each set's reps can be 1–5)
                 const locked = Boolean(e.program);
+                const repRange = locked ? programRepRange(e.program, e.exercise) : null;
                 const prev = previousEntry(others, e.exercise, date);
                 const prevSets = prev ? entrySets(prev) : [];
                 const prevText = (i) => {
@@ -717,7 +726,7 @@ export default function WorkoutLog({ date, onOpenList, onDeleted, isToday, busyR
                         <span className="entry-name">
                           <ExerciseIcon icon={ex.icon} size={24} />
                           <span>{ex.name}</span>
-                          {locked && <Lock size={12} className="muted" aria-label="세트·횟수 고정" />}
+                          {locked && <Lock size={12} className="muted" aria-label={repRange ? '세트 고정' : '세트·횟수 고정'} />}
                         </span>
                         <span className="entry-summary">
                           {summary}
@@ -758,7 +767,7 @@ export default function WorkoutLog({ date, onOpenList, onDeleted, isToday, busyR
                             decimals={1}
                             max={LIMITS.weight}
                           />
-                          {locked ? (
+                          {locked && !repRange ? (
                             <span className="set-fixed" aria-label={`${ex.name} ${i + 1}세트 ${r.reps}회 (고정)`}>
                               {r.reps}
                             </span>
@@ -769,7 +778,8 @@ export default function WorkoutLog({ date, onOpenList, onDeleted, isToday, busyR
                               value={r.reps}
                               onChange={(v) => setSet(e.key, i, { reps: v })}
                               disabled={readOnly}
-                              max={LIMITS.reps}
+                              min={repRange?.min}
+                              max={repRange ? repRange.max : LIMITS.reps}
                             />
                           )}
                           {locked || readOnly || e.setRows.length < 2 ? (
@@ -780,6 +790,11 @@ export default function WorkoutLog({ date, onOpenList, onDeleted, isToday, busyR
                         </div>
                       ))}
                     </div>
+                    {repRange && (
+                      <p className="muted tiny set-note">
+                        세트 수 고정 · 횟수는 세트마다 {repRange.min}~{repRange.max}회
+                      </p>
+                    )}
                     {!locked && !readOnly && e.setRows.length < LIMITS.sets && (
                       <button type="button" className="add-set" onClick={() => addSet(e.key)} aria-label={`${ex.name} 세트 추가`}>
                         <Plus size={14} aria-hidden="true" /> 세트 추가
@@ -1016,7 +1031,7 @@ export default function WorkoutLog({ date, onOpenList, onDeleted, isToday, busyR
 }
 
 // `hint` shows in a soft color while the cell is empty
-function NumCell({ value, onChange, label, hint, decimals = 0, max, disabled = false }) {
+function NumCell({ value, onChange, label, hint, decimals = 0, min, max, disabled = false }) {
   return (
     <input
       className="c-num num-cell"
@@ -1027,7 +1042,7 @@ function NumCell({ value, onChange, label, hint, decimals = 0, max, disabled = f
       aria-label={label}
       readOnly={disabled}
       onFocus={(e) => e.target.select()}
-      onChange={(e) => onChange(cleanNumber(e.target.value, { decimals, max }))}
+      onChange={(e) => onChange(cleanNumber(e.target.value, { decimals, min, max }))}
     />
   );
 }

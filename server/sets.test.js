@@ -74,8 +74,12 @@ describe('sets with their own weight and reps', () => {
     expect((await prog('squat', 'stronglifts5x5', [...five(100).slice(0, 4), { weight: 95, reps: 5 }])).status).toBe(200);
     expect((await prog('squat', 'stronglifts5x5', five(100).slice(0, 4))).status).toBe(400);
     expect((await prog('squat', 'stronglifts5x5', [...five(100).slice(0, 4), { weight: 100, reps: 3 }])).body.error).toMatch(/세트 수와 횟수/);
-    expect((await prog('deadlift', 'stronglifts5x5', sets([140, 5]))).status).toBe(200);
-    expect((await prog('deadlift', 'stronglifts5x5', five(140))).status).toBe(400);
+    // deadlift: 5 sets, each 1–5 reps
+    expect((await prog('deadlift', 'stronglifts5x5', five(140))).status).toBe(200);
+    expect((await prog('deadlift', 'stronglifts5x5', [...five(140).slice(0, 3), { weight: 140, reps: 4 }, { weight: 140, reps: 1 }])).status).toBe(200);
+    expect((await prog('deadlift', 'stronglifts5x5', sets([140, 5]))).status).toBe(400);
+    expect((await prog('deadlift', 'stronglifts5x5', [...five(140).slice(0, 4), { weight: 140, reps: 6 }])).status).toBe(400);
+    expect((await prog('deadlift', 'stronglifts5x5', [...five(140).slice(0, 4), { weight: 140, reps: 0 }])).status).toBe(400);
     expect((await prog('bench_press', 'gvt', Array(10).fill({ weight: 60, reps: 10 }))).status).toBe(200);
     expect((await prog('bench_press', 'gvt', Array(10).fill({ weight: 60, reps: 8 }))).status).toBe(400);
     expect((await prog('leg_press', 'hst', sets([150, 10], [160, 10]))).status).toBe(200);
