@@ -421,37 +421,6 @@ describe('add (추가)', () => {
     expect(Number(planned)).toBeGreaterThan(0);
     expect(within(squat).getByText(/자동 설정/)).toBeInTheDocument();
 
-    // deadlift: 5 fixed sets too, but each set's reps can be 1–5
-    await user.click(within(log).getByRole('button', { name: 'StrongLift 5x5 종목 추가' }));
-    const sheet2 = screen.getByRole('dialog', { name: '종목 추가' });
-    await user.type(within(sheet2).getByRole('searchbox'), '데드리프트');
-    await user.click(within(sheet2).getByRole('button', { name: '데드리프트 선택' }));
-    const dl = within(within(log).getByRole('group', { name: 'StrongLift 5x5' })).getAllByRole('table', { name: '데드리프트 세트' }).at(-1).closest('.log-entry');
-    expect(within(dl).getAllByRole('row')).toHaveLength(6); // header + 5 sets
-    expect(within(dl).getByText('세트 수 고정 · 횟수는 세트마다 1~5회')).toBeInTheDocument();
-    expect(within(dl).queryByRole('button', { name: '데드리프트 세트 추가' })).toBeNull();
-    expect(within(dl).queryByRole('button', { name: '데드리프트 1세트 삭제' })).toBeNull();
-    const reps = within(dl).getByLabelText('데드리프트 5세트 횟수');
-    expect(reps).toHaveValue('5');
-    await user.clear(reps);
-    await user.type(reps, '9');
-    expect(reps).toHaveValue('5'); // no more than 5
-    await user.clear(reps);
-    await user.type(reps, '0');
-    expect(reps).toHaveValue('1'); // no less than 1
-    await user.clear(reps);
-    await user.type(reps, '3');
-    expect(reps).toHaveValue('3');
-    // and the server takes it (auto-save)
-    await waitFor(
-      async () => {
-        const w = (await browser.api(`/workouts/${todayStr()}`)).workout;
-        const saved = w?.entries.filter((x) => x.exercise === 'deadlift' && x.program === 'stronglifts5x5').at(-1);
-        expect(saved?.setList.map((x) => x.reps)).toEqual([5, 5, 5, 5, 3]);
-      },
-      { timeout: 5000 },
-    );
-
     await user.click(within(routineCard).getByRole('button', { name: /루틴 변경/ }));
     const list = inScreen();
     const alt = await list.findByRole('region', { name: '루틴 전신 3분할' });

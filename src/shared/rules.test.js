@@ -79,7 +79,7 @@ describe('weight suggestions', () => {
 
   test('program defaults', () => {
     expect(programDefaults('stronglifts5x5', 'squat')).toEqual({ sets: 5, reps: 5 });
-    expect(programDefaults('stronglifts5x5', 'deadlift')).toEqual({ sets: 5, reps: 5 });
+    expect(programDefaults('stronglifts5x5', 'deadlift')).toEqual({ sets: 1, reps: 5 });
     expect(programDefaults('gvt', 'squat')).toEqual({ sets: 10, reps: 10 });
     expect(programDefaults(null, 'squat')).toBeNull();
   });

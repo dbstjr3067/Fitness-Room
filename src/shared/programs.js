@@ -4,7 +4,6 @@
 import { addDays, diffDays, startOfWeek, todayStr } from './date.js';
 import { getExercise } from './exercises.js';
 import { fromKg, toKg, round1 } from './stats.js';
-import { entrySets } from './sets.js';
 
 export const RATINGS = [
   { value: 1, label: '실패', description: '목표 세트수를 실패했다' },
@@ -40,16 +39,7 @@ export function exerciseHistory(workouts, exercise, { before, program } = {}) {
     for (const e of w.entries) {
       if (e.exercise !== exercise) continue;
       if (program !== undefined && (e.program || null) !== program) continue;
-      const list = entrySets(e);
-      out.push({
-        date: w.date,
-        kg: toKg(e.weight, e.unit),
-        sets: e.sets,
-        reps: e.reps,
-        // fewest reps in a set (5x5 deadlift may come up short), null without sets
-        minReps: list.length ? Math.min(...list.map((s) => Number(s.reps) || 0)) : null,
-        rating: e.rating ?? null,
-      });
+      out.push({ date: w.date, kg: toKg(e.weight, e.unit), sets: e.sets, reps: e.reps, rating: e.rating ?? null });
     }
   }
   // keep heaviest entry per day
@@ -85,19 +75,11 @@ export function hstWeek(workouts, date) {
   return Number.isFinite(weeks) ? weeks % HST_REPS.length : 0;
 }
 
-/**
- * Program lifts whose reps per set may vary within a range (the set count stays fixed):
- * 5x5 deadlift, 5 sets of 1–5 reps (a heavy pull can come up short). null = the reps are fixed.
- */
-export function programRepRange(program, exercise) {
-  return program === 'stronglifts5x5' && exercise === 'deadlift' ? { min: 1, max: 5 } : null;
-}
-
 // Default sets/reps when an exercise is placed in a program group.
 export function programDefaults(program, exercise, { workouts = [], date } = {}) {
   switch (program) {
     case 'stronglifts5x5':
-      return { sets: 5, reps: 5 };
+      return exercise === 'deadlift' ? { sets: 1, reps: 5 } : { sets: 5, reps: 5 };
     case 'gvt':
       return { sets: 10, reps: 10 };
     case 'hst':
@@ -152,8 +134,6 @@ export function suggestNext(workouts, exercise, { program = null, date, unit = '
   switch (rule) {
     case 'stronglifts5x5': {
       if (failedThree) return deload();
-      // a set short of 5 reps (5x5 deadlift): the same weight again
-      if (last.minReps !== null && last.minReps < 5) return keep('5회를 다 채우지 못한 세트가 있어 같은 무게로 다시 도전');
       if (last.rating && last.rating >= 2) {
         return increase(exercise === 'deadlift' ? 2 : 1, '지난번 5x5를 모두 성공');
       }
@@ -185,20 +165,15 @@ export function suggestNext(workouts, exercise, { program = null, date, unit = '
 }
 
 /**
- * Whether a set list follows the program's fixed sets × reps (5x5: 5×5, deadlift 5 sets of 1–5; GVT: 10×10;
+ * Whether a set list follows the program's fixed sets × reps (5x5: 5×5, deadlift 1×5; GVT: 10×10;
  * HST: 2 sets of 15, 10 or 5). HST's reps depend on the cycle week, so here only the allowed shapes are checked.
  */
 export function followsProgram(program, exercise, setList) {
   if (!Array.isArray(setList)) return false;
   const same = (n, reps) => setList.length === n && setList.every((s) => s.reps === reps);
-  const range = programRepRange(program, exercise);
-  if (range) {
-    const d = programDefaults(program, exercise);
-    return setList.length === d.sets && setList.every((s) => Number.isInteger(s.reps) && s.reps >= range.min && s.reps <= range.max);
-  }
   switch (program) {
     case 'stronglifts5x5':
-      return same(5, 5);
+      return exercise === 'deadlift' ? same(1, 5) : same(5, 5);
     case 'gvt':
       return same(10, 10);
     case 'hst':

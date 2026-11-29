@@ -3444,8 +3444,3 @@ ul.usage-list > li::before {
   from { background-position: 100% 0; }
   to { background-position: 0 0; }
 }
-
-/* 5x5 deadlift: "세트 수 고정 · 횟수는 세트마다 1~5회" under its sets */
-.set-note {
-  padding: 2px 4px 0;
-}

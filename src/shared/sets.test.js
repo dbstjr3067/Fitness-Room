@@ -31,24 +31,12 @@ describe('sets', () => {
 
   test('program shapes and the plan worked out ahead', () => {
     expect(followsProgram('stronglifts5x5', 'squat', s([100, 5], [100, 5], [100, 5], [100, 5], [95, 5]))).toBe(true);
-    // 5x5 deadlift: 5 sets fixed, each set 1–5 reps
-    expect(followsProgram('stronglifts5x5', 'deadlift', s([140, 5], [140, 5], [140, 4], [140, 3], [140, 1]))).toBe(true);
-    expect(followsProgram('stronglifts5x5', 'deadlift', s([140, 5]))).toBe(false);
-    expect(followsProgram('stronglifts5x5', 'deadlift', s([140, 5], [140, 5], [140, 5], [140, 5], [140, 6]))).toBe(false);
-    expect(followsProgram('stronglifts5x5', 'deadlift', s([140, 5], [140, 5], [140, 5], [140, 5], [140, 0]))).toBe(false);
-    // other 5x5 lifts keep exactly 5 reps
-    expect(followsProgram('stronglifts5x5', 'squat', s([100, 5], [100, 5], [100, 5], [100, 5], [100, 4]))).toBe(false);
+    expect(followsProgram('stronglifts5x5', 'deadlift', s([140, 5]))).toBe(true);
     expect(followsProgram('hst', 'squat', s([100, 5], [100, 10]))).toBe(false);
     expect(followsProgram(null, 'squat', s([1, 1]))).toBe(true);
     const workouts = [{ date: '2026-11-20', entries: [{ exercise: 'squat', unit: 'kg', weight: 100, sets: 5, reps: 5, rating: 3, program: 'stronglifts5x5' }] }];
     expect(programPlan(workouts, 'squat', 'stronglifts5x5', { date: '2026-11-22' })).toMatchObject({ sets: 5, reps: 5, kg: 102.5, kind: 'increase' });
-    expect(programPlan([], 'deadlift', 'stronglifts5x5', { date: '2026-11-22' })).toMatchObject({ sets: 5, reps: 5, kg: null });
-    // a deadlift set short of 5: the same weight next time, even when it felt fine
-    const dl = (reps) => [
-      { date: '2026-11-20', entries: [{ exercise: 'deadlift', unit: 'kg', weight: 140, setList: reps.map((r) => ({ weight: 140, reps: r })), rating: 3, program: 'stronglifts5x5' }] },
-    ];
-    expect(programPlan(dl([5, 5, 5, 4, 3]), 'deadlift', 'stronglifts5x5', { date: '2026-11-22' })).toMatchObject({ kg: 140, kind: 'keep' });
-    expect(programPlan(dl([5, 5, 5, 5, 5]), 'deadlift', 'stronglifts5x5', { date: '2026-11-22' })).toMatchObject({ kg: 145, kind: 'increase' });
+    expect(programPlan([], 'deadlift', 'stronglifts5x5', { date: '2026-11-22' })).toMatchObject({ sets: 1, reps: 5, kg: null });
   });
 });
 

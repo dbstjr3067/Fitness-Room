@@ -23,7 +23,7 @@ const PLAN = {
   incline_bench_press: [40, 0.4, 3, 8],
   overhead_press: [30, 0.35, 5, 5],
   dips: [0, 0.15, 3, 10],
-  deadlift: [100, 0.6, 5, 5],
+  deadlift: [100, 0.6, 1, 5],
   barbell_row: [50, 0.45, 5, 5],
   pull_up: [0, 0.12, 3, 8],
   dumbbell_curl: [10, 0.06, 3, 12],
